@@ -6,8 +6,8 @@ The work runs as four slices, one per session, in the brief's phase order. Decis
 
 | Slice | Scope | Status |
 |---|---|---|
-| 1 | §4 Email OTP, §5 destination preservation | Status: landed (PR pending) |
-| 2 | §2 Branding, §3 metadata and social previews | Status: planned |
+| 1 | §4 Email OTP, §5 destination preservation | Status: landed (PR #68) |
+| 2 | §2 Branding, §3 metadata and social previews | Status: landed (PR pending) |
 | 3 | §6 error boundaries, §7 payment mismatch confirmation, §8 ops indicators | Status: planned |
 | 4 | §9 PWA, §10 repo housekeeping, docs, full regression and Docker build | Status: planned |
 
@@ -38,18 +38,20 @@ The work runs as four slices, one per session, in the brief's phase order. Decis
 | A20 | "Enforce existing authorization and statement ownership checks" | No change: destinations still run `requireUser`/`getStatementForUser` | 1 | done |
 | A21 | "Default to the appropriate role-based dashboard" / "Maintain the existing role-based landing" | No `next` → `/` → `src/app/page.tsx` role ternary | 1 | done |
 | A22 | "Handle expired sessions consistently" | Stale cookie hits `requireUser` → `/login?next=` via `x-next-path` header set in proxy | 1 | done |
-| B1 | Branding strings (display name, tagline, site title, sign-in description, disclaimer) | `src/lib/brand.ts` built from env; applied to auth frame, login, invite, metadata, OG image, emails | 2 | planned |
-| B2 | "Make deployment-specific branding configurable" | `INSTANCE_OWNER` env (optional, generic when unset) | 2 | planned |
-| B3 | "Do not imply that the open-source project itself cannot be independently self-hosted" | Disclaimer says "This instance"; README separates project vs hosted instance | 2/4 | planned |
-| B4 | "Keep the disclaimer subtle but sufficiently visible" | Small muted line in the auth frame footer (M3) | 2 | planned |
-| C1 | Meta description text | Root metadata via `brand.ts` | 2 | planned |
-| C2 | "Centralize shared metadata constants" | `brand.ts` exports `baseOpenGraph`, `baseTwitter` | 2 | planned |
-| C3 | "Correct nested metadata overrides" | `/invite/[token]` and `/s/[token]` spread the base OG/Twitter (they drop `og:image` today) | 2 | planned |
-| C4 | "Improve the existing branded 1200×630 social preview image" | Same sticker card; adds site title line + "Private · invite only" chip; `twitter-image` re-exports it | 2 | planned |
-| C5 | "absolute metadata URLs resolve correctly to the production domain" | `metadataBase` from `APP_URL` (already) + `openGraph.url`; verify with curl on the build | 2 | planned |
-| C6 | "metadata assets remain publicly accessible" / "Exclude metadata assets from unnecessary proxy processing" | Matcher excludes `opengraph-image`, `twitter-image`, `icon`, `apple-icon`, `manifest.webmanifest`, `robots.txt` | 2 | planned |
-| C7 | "Preserve existing search engine indexing restrictions" | Keep `robots: noindex`; add `robots.ts` disallow-all | 2 | planned |
-| C8 | "Never expose personal or financial information in private-link previews" | Generic copy on `/s` and `/invite`; test asserts no name/amount in their metadata | 2 | planned |
+| B1 | Branding strings (display name, tagline, site title, sign-in description, disclaimer) | `src/lib/brand.ts` built from env; applied to auth frame, login, invite, metadata, OG image, emails | 2 | done |
+| B2 | "Make deployment-specific branding configurable" | `INSTANCE_OWNER` env (optional, generic when unset) | 2 | done |
+| B3 | "Do not imply that the open-source project itself cannot be independently self-hosted" | Disclaimer says "This instance"; README separates project vs hosted instance | 2/4 | done |
+| B4 | "Keep the disclaimer subtle but sufficiently visible" | Small muted line in the auth frame footer (M3) | 2 | done |
+| C1 | Meta description text | Root metadata via `brand.ts` | 2 | done |
+| C2 | "Centralize shared metadata constants" | `brand.ts` strings + root-only OG/Twitter base that pages inherit | 2 | done |
+| C3 | "Correct nested metadata overrides" | Delete the `openGraph`/`twitter` overrides on `/invite/[token]` and `/s/[token]` so they inherit `og:image`/card | 2 | done |
+| C4 | "Improve the existing branded 1200×630 social preview image" | Same sticker card; adds site title line + positioning chip; twitter autofills from it | 2 | done |
+| C5 | "absolute metadata URLs resolve correctly to the production domain" | `metadataBase` from `APP_URL` (already) + `openGraph.url`; verify with curl on the build | 2 | done |
+| C6 | "metadata assets remain publicly accessible" / "Exclude metadata assets from unnecessary proxy processing" | Matcher excludes `opengraph-image`, `icon.svg`, `apple-icon` (manifest in slice 4) | 2 | done |
+| C7 | "Preserve existing search engine indexing restrictions" | Keep noindex meta + `X-Robots-Tag`; no `robots.ts` (would block preview crawlers) | 2 | done |
+| C10 | "Improve page-specific titles and descriptions" | Absolute site title on `/login`; others keep template + root description | 2 | done |
+| B5 | "Positioning: Private shared expense and payment management" | `brand.positioning`, shown as the OG image chip | 2 | done |
+| C8 | "Never expose personal or financial information in private-link previews" | Generic copy on `/s` and `/invite`; test asserts no name/amount in their metadata | 2 | done |
 | C9 | "Verify link previews on Messenger, Discord, Telegram, and iMessage" | Needs a public deploy: user step (You need to do) | 2 | planned |
 | E1 | "`error.tsx` and `global-error.tsx`" with retry and dashboard actions, no stack traces | Root `error.tsx` + `global-error.tsx`, plus `(member)` and `admin` segment boundaries keeping the shell (M4); show `digest` only | 3 | planned |
 | E2 | "Log unexpected failures server-side" | `onRequestError` in `src/instrumentation.ts` | 3 | planned |
@@ -284,3 +286,147 @@ Status shown by icon + word, never colour alone (DESIGN.md).
 ## Baseline
 
 `.shots/before/` (captured at kickoff, before any edit).
+
+## Slice 2 — Branding, metadata and social previews
+
+Status: landed (PR pending)
+
+Branch `feat/branding-metadata` from `main` at `d5236b8`. Ask-ledger rows B1–B4, C1–C9 (above). Decisions D5, D6, D7 apply.
+
+### Today (re-cited after slice 1)
+
+- Root metadata is a static object at `src/app/layout.tsx:13-26`: `TITLE "ambagan · split it, settle it"`, old description, template `"%s · ambagan"`, `robots` noindex, `openGraph`/`twitter` with no `url` and no image key. `metadataBase` from `process.env.APP_URL` (`:18`). `viewport` at `:28-33` (theme colours only). The layout calls `headers()`, so every page is dynamic.
+- `AuthFrame` (`src/components/auth/auth-frame.tsx:16-24`): lowercase tagline `split it, settle it.`, old description, footer = Privacy link only. Rendered only via `src/app/(auth)/layout.tsx:5`: `/login`, `/login/error`, `/invite/[token]`.
+- `/invite/[token]/page.tsx:8-13` and `/s/[token]/layout.tsx:6-14` hand-write `openGraph`/`twitter`; Next replaces them shallowly, so both lose `og:image`, `siteName`, `locale` and `summary_large_image` (baseline `metadata.txt` confirms `twitter:card=summary`, no `og:image`). Neither leaks a name or amount today.
+- `/` redirects to `/login`, so a shared bare-domain link previews as "Sign in · ambagan".
+- OG image `src/app/opengraph-image.tsx`: sticker card, coin + `ambagan` + lowercase tagline, no font loaded, prerendered at build. No `twitter-image`, no `robots.ts`.
+- Emails: one renderer, `src/server/email/email-frame.ts:98,110` print "Split it, settle it."; invitation copy at `auth-templates.ts:28,33`; notification footnote `notification-email.ts:39`.
+- Env: zod schema `src/env.ts:3-25`, `getEnv()` throws without `AUTH_SECRET`/`APP_URL`/`ADMIN_EMAIL` and must not run at module scope (Docker build stage has no env, `Dockerfile:14-18`).
+- Proxy matcher `src/proxy.ts:57-60` runs metadata routes through CSP/nonce work; no unit test of the matcher.
+- Mobile baseline: viewport default OK; `themeColor` OK; `dvh` shells OK; inputs ≥16px OK; `-webkit-tap-highlight-color` **missing**; `.dock-item:hover` (`globals.css:427-430`) **ungated**; `viewportFit: "cover"` missing (slice 4 per D7).
+- Tests that pin copy: `tests/auth-email.test.ts:64-65` (tagline in mail). e2e copy anchors to keep: "Email me a code", "Check your email", "Accept and email me a code", "Hi Ana, you're in".
+
+### Approach
+
+1. **`src/lib/brand.ts`**: pure `getBrand(env = process.env)` reads `INSTANCE_OWNER` at call time (trimmed; empty = unset) and returns `{ name, tagline, positioning, siteTitle, description, signInDescription, disclaimer, owner }`. Never `getEnv()` at module scope (Docker build stage has no env). `INSTANCE_OWNER: z.string().trim().max(40).optional()` in `src/env.ts` is validation (fails fast at boot) and docs only. Documented in `.env.example`, README env table, `docs/deployment.md`.
+2. **Strings** (owner set → brief verbatim; unset → generic):
+   | Key | `INSTANCE_OWNER=Kovie` | unset |
+   |---|---|---|
+   | tagline | Split it, settle it. (S2-3) | same |
+   | positioning | Private shared expense and payment management | same |
+   | siteTitle | Ambagan — Kovie's Shared Expense & Payment Tracker | Ambagan — Shared Expense & Payment Tracker |
+   | signInDescription | A little space for Kovie and friends to split bills, share expenses, and settle payments. | A little space for friends to split bills, share expenses, and settle payments. |
+   | description (meta) | A private, invitation-only platform managed by Kovie for splitting group expenses, tracking shared subscriptions, and settling payments among friends. | A private, invitation-only platform for splitting group expenses, tracking shared subscriptions, and settling payments among friends. |
+   | disclaimer | This instance of ambagan is privately managed by Kovie for friends and invited members. Public registration and the creation of independent groups are not available. (D6) | A private ambagan instance for friends and invited members. Public registration and the creation of independent groups are not available. (D5) |
+3. **Root layout**: `generateMetadata()` from `getBrand()`: `title { default: siteTitle, template: "%s · ambagan" }`, `description`, `applicationName`, `robots` unchanged. `openGraph` carries only `type: "website"`, `siteName: "ambagan"`, `locale: "en_PH"`, `url: "/"`; `twitter` only `card: "summary_large_image"`. No title/description in either: Next fills og/twitter title and description from each page's own `title`/`description` (`metadata-resolution-primitives.js:377-420`) and the root file-based image from `opengraph-image` (`:92-122`).
+4. **Overrides** (C3): delete the hand-written `openGraph`/`twitter` from `invite/[token]/page.tsx:11-12` and `s/[token]/layout.tsx:10-11`; keep static `title`/`description` (generic, C8) and `/s`'s `robots`/`referrer`. A child `openGraph` key replaces the parent's whole object, which is why they lose `og:image` today; with no key they inherit image, siteName, card and `og:url` = site root (keeps the token out). `/login`: `title: { absolute: siteTitle }`, so a bare-domain link previews with the site title and `og:title` matches.
+5. **AuthFrame**: tagline → "Split it, settle it."; the old line at `:17` is replaced by `signInDescription`; footer gains the disclaimer as a muted `text-sm` paragraph, `max-w-[42ch] mx-auto`, no hyphenation, above the Privacy link (M3'). The bottom mint blob (`auth-frame.tsx:11`) passes behind it: measure contrast in light and dark; under 4.5:1 → give the paragraph the Privacy link's `bg-background` rounded treatment. Affects `/login` (both steps), `/login/error`, `/invite`.
+6. **OG image** (C4, M6): same sticker card; tagline capitalised (S2-3); adds `siteTitle` at 34px in a text column capped at 560px (wraps to two lines) and a `positioning` chip (white pill, 4px ink border, 26px bold text, 10×22 padding). `alt` = `"ambagan: Split it, settle it. " + siteTitle`. Per S2-1a, `export const dynamic = "force-dynamic"` and `getBrand()` at request time; `og:image` URL becomes plain `/opengraph-image` (no hash). No `twitter-image` file: Twitter autofills from `openGraph.images` (baseline `metadata.txt` already shows `twitter:image`).
+7. **Emails** per S2-2. `email-frame.ts:98,110` already say "Split it, settle it."; read it from `brand.ts` only for C2 centralisation (one import).
+8. **No `robots.ts`** (C7 revised): a blanket `disallow` would stop preview crawlers that honour robots.txt (Twitterbot, Slack) and hide the noindex tags. Indexing restrictions stay: root `robots` noindex meta, `/s` nocache, `X-Robots-Tag` on `/s` and `/invite` (`next.config.ts:5-8,41-42`).
+9. **Proxy matcher** (C6): `"/((?!_next/static|_next/image|ocr/|favicon.ico|icon.svg|apple-icon|opengraph-image).*)"`. Excluded routes lose the CSP header/nonce; fine, they return images. Test with `unstable_doesProxyMatch({ config, url })` from `next/experimental/testing/server` (`proxy.md:732-745`): false for `/opengraph-image`, `/apple-icon`, `/icon.svg`; true for `/login`, `/invite/x`, `/s/x`, `/privacy`. `manifest.webmanifest` is added in slice 4 with the manifest.
+10. **Mobile (D7)**: `-webkit-tap-highlight-color: transparent` in the base `html` rule (`globals.css:149-158`); wrap `.dock-item:hover` (`:427-430`) in `@media (hover: hover)`. `viewportFit` stays in slice 4.
+11. **C10 page titles**: every page already has a title (17 pages); this slice adds only the absolute site title on `/login`. Signed-in pages inherit the root description (private, noindex).
+
+Rejected: hard-coding Kovie's strings (violates B2); `NEXT_PUBLIC_` env (bakes at build, leaks nothing but freezes the value).
+
+### Reuse
+
+`LOGO_SLICES`/`LOGO_HEX` from `logo-mark.tsx` (OG image); `parseEnv` test pattern in `src/env.test.ts`; `Wordmark`; `renderEmail` unchanged except tagline source; Next's own og/twitter inheritance instead of a hand-built base object.
+
+### Not doing
+
+No font loading in the OG image; no `robots.ts`; no `twitter-image` file; no new metadata per member page beyond the template; no sitemap; no manifest (slice 4); no README rewrite beyond the new env var row and the project-vs-instance note (B3; full docs pass in slice 4); no change to email subjects or e2e copy anchors.
+
+### States
+
+- Auth frame (`/login` step 1, step 2, `/login/error`, `/invite` valid + invalid) with owner set and unset; phone 390 / desktop 1280; light and dark. Phone is ~7 lines taller: code step and invite valid included at 390.
+- OG image (owner set; unset if S2-1 makes it dynamic).
+- Metadata via curl for `/`, `/login`, `/invite/<t>`, `/s/<t>`: every page has `og:image`, `twitter:card=summary_large_image`, `og:url` absolute on `APP_URL`; `/invite` and `/s` contain no name or amount.
+- Dock on touch: no sticky hover (manual on phone).
+
+### Mockups (text sketch)
+
+**M3' Auth frame, login step 1 (phone)**
+```
+┌───────────────────────────────┐
+│        (coin) ambagan         │
+│     Split it, settle it.      │
+│  A little space for Kovie and │
+│  friends to split bills,      │
+│  share expenses, and settle   │
+│  payments.                    │
+│ ┌───────────────────────────┐ │
+│ │ Sign in                   │ │
+│ │ Use the email you were…   │ │
+│ │ [ email               ]   │ │
+│ │ [   Email me a code   ]   │ │
+│ └───────────────────────────┘ │
+│  This instance of ambagan is  │  ← muted text-sm, centred, max ~42ch
+│  privately managed by Kovie   │
+│  for friends and invited      │
+│  members. Public registration │
+│  and the creation of          │
+│  independent groups are not   │
+│  available.                   │
+│        ( Privacy policy )     │
+└───────────────────────────────┘
+```
+
+**M6 OG image (1200×630)**
+```
+┌──────────────────────────────────────────────┐
+│  ┌────────────────────────────────────────┐  │
+│  │ (coin)  ambagan                        │  │
+│  │         Split it, settle it.           │  │
+│  │                                        │  │
+│  │ Ambagan — Kovie's Shared Expense &     │  │
+│  │ Payment Tracker                        │  │
+│  │ ( Private shared expense and payment   │  │  ← positioning chip, white pill,
+│  │   management )                         │  │    ink border
+│  └────────────────────────────────────────┘  │
+└──────────────────────────────────────────────┘
+```
+
+### Decisions
+
+Answered 2026-12-18 via AskUserQuestion: **S2-1 = (a) dynamic with owner**; **S2-2 = (a) invitation email only**; **S2-3 = (1) capitalise**; **M3' matches**.
+
+- **S2-1 OG image owner**: (a) render `siteTitle` with the owner, `dynamic = "force-dynamic"` (generated per crawl, small cost) — recommended: the build has no env (`Dockerfile:14-18`), so a static image can never show the owner, and B1 asks for consistent messaging in social previews; (b) static generic image, no owner.
+- **S2-2 Email scope** ("relevant email templates"). The invitation email already names the inviter (`auth-templates.ts:27-33`); that sentence stays as is in every option.
+  - (a) Invitation email only: a second paragraph with `brand.disclaimer` verbatim (owner set → D6 text; unset → D5 text). Inviter set/unset is unaffected. Recommended: it's the one email a newcomer receives, and the disclaimer string already covers both owner cases.
+  - (b) (a) plus the disclaimer as an extra footer line on every email.
+  - (c) No email copy change beyond the tagline.
+- **S2-3 Tagline case**: brief's Updated Branding types "Tagline: Split it, settle it.", but also says "Preserve the existing logo, tagline"; web is lowercase today (`auth-frame.tsx:16`, `opengraph-image.tsx:35`), emails capitalised. (1) Capitalise on auth frame + OG image, wordmark stays lowercase — recommended; (2) keep lowercase on the web.
+
+### Assumptions
+
+- D7 tap-highlight and hover gating land in this slice (first UI slice since D7; slice 1 didn't do them).
+- `/login` uses the absolute site title; other pages keep `"%s · ambagan"`.
+- Invite page body copy (`invite/[token]/page.tsx:28`) is unchanged; the disclaimer reaches it through AuthFrame.
+- Plan-critic (2026-12-18) removed `robots.ts`, `twitter-image` and the spread-base approach (false premise: a child `openGraph` without `images` still drops the root image).
+- The disclaimer drops "his" (D6) and is not linked to anything.
+
+### Done when
+
+- `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm e2e`.
+- New tests: `tests/brand.test.ts` (owner set/unset/blank strings); `src/env.test.ts` `INSTANCE_OWNER` cases (unset, trimmed, blank, >40 rejected); metadata test (`/invite` page and `/s` layout `metadata` have no `openGraph`/`twitter` key and no name/amount; root `generateMetadata` has `card: summary_large_image`, `url: "/"`); proxy matcher test via `unstable_doesProxyMatch`; updated `tests/auth-email.test.ts` (S2-2).
+- curl on the production build: `og:image`, `twitter:image`, absolute `og:url` on every page in States.
+- Manual: States list via shots; link previews after deploy (You need to do).
+
+### Skills
+
+`frontend-a11y` (muted disclaimer contrast ≥4.5:1), `mobile-native` (tap highlight, hover), `security-review` (C8 no PII), project `DESIGN.md`/`PRODUCT.md`, `AGENTS.md` (Next docs: `generate-metadata.md`, `opengraph-image.md`, `robots.md`, `proxy.md`).
+
+### You need to do (slice 2)
+
+- [ ] Set `INSTANCE_OWNER=Kovie` in production env.
+- [ ] After deploy, check link previews on Messenger, Discord, Telegram, iMessage.
+- [ ] Before or right after deploy: `curl -I <APP_URL>/opengraph-image/og` on the container returns 200 image/png (force-dynamic route untested in standalone).
+- [ ] Decide on PR #67 (Next 16.4.2 → 16.4.6 security fix); build and dev keep printing the vulnerability notice.
+
+Follow-ups: `.shots/follow-ups.md`. Follow-up 1 done: OG alt now comes from `generateImageMetadata` (owner included), so the image URL is `/opengraph-image/og`.
+
+### Baseline
+
+`.shots/before/` (2026-12-18): login email/code (390, 1280, dark), invite valid/invalid, share, `og-image.png`, `metadata.txt`. Tokens via admin UI with dev console codes; scripts in the session scratchpad.

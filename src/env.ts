@@ -14,6 +14,8 @@ const schema = z.object({
   ADMIN_EMAIL: z.email(),
   /** Where people write about their personal data (shown on the privacy policy). */
   PRIVACY_EMAIL: z.email().default("ambagan.privacy@thekovie.com"),
+  /** Who runs this instance; shown in the sign-in page, link previews and the invitation email. Generic copy when unset. */
+  INSTANCE_OWNER: z.string().trim().max(40).optional(),
   SMTP_HOST: z.string().min(1).optional(),
   SMTP_PORT: z.coerce.number().int().positive().default(587),
   SMTP_SECURE: z.enum(["true", "false"]).default("false"),

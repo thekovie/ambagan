@@ -66,6 +66,14 @@ describe("email look", () => {
     expect(mail.text).not.toContain("<");
   });
 
+  it("adds the instance disclaimer to the invitation email only, leaving the inviter sentence alone", async () => {
+    const { invitationEmail } = await import("@/server/email/auth-templates");
+    const mail = invitationEmail({ name: "Ana", url: "https://app.example.com/i", invitedBy: "Kovie" });
+    expect(mail.text).toContain("Kovie invited you to ambagan");
+    expect(mail.text).toContain("Public registration and the creation of independent groups are not available.");
+    expect(loginEmail({ code: "123456", url: "https://app.example.com/x" }).text).not.toContain("Public registration");
+  });
+
   it("escapes facts, badge and preview text as well", () => {
     const { html } = renderEmail({ ...sample, badge: "<b>x</b>", preview: "<i>y</i>", facts: [["<u>L</u>", "<s>V</s>"]] });
     for (const tag of ["<b>x", "<i>y", "<u>L", "<s>V"]) expect(html).not.toContain(tag);

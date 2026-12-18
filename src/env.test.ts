@@ -75,3 +75,18 @@ describe("parseEnv", () => {
     });
   });
 });
+
+describe("INSTANCE_OWNER", () => {
+  it("is optional", () => {
+    expect(parseEnv(base).INSTANCE_OWNER).toBeUndefined();
+  });
+  it("is trimmed", () => {
+    expect(parseEnv({ ...base, INSTANCE_OWNER: "  Kovie " }).INSTANCE_OWNER).toBe("Kovie");
+  });
+  it("may be blank", () => {
+    expect(parseEnv({ ...base, INSTANCE_OWNER: "   " }).INSTANCE_OWNER).toBe("");
+  });
+  it("rejects more than 40 characters", () => {
+    expect(() => parseEnv({ ...base, INSTANCE_OWNER: "x".repeat(41) })).toThrow(/INSTANCE_OWNER/);
+  });
+});

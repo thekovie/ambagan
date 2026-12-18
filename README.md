@@ -142,6 +142,7 @@ Build from the `Dockerfile`, expose port 3000, mount a persistent volume at `/da
 | `ADMIN_EMAIL` | The first administrator. |
 | `SMTP_*` | Required in production. Without it (development only), emails print to the console. See [docs/email.md](docs/email.md). |
 | `PRIVACY_EMAIL` | Optional. The address the privacy page tells people to write to. |
+| `INSTANCE_OWNER` | Optional. Name of whoever runs this instance (max 40 characters), used in the sign-in page, link previews and invitation emails. The open-source project itself stays self-hostable by anyone; this only words one hosted instance. |
 | `BACKUP_DIR`, `BACKUP_KEEP` | Optional. Where daily backups go and how many to keep (default 14). |
 
 After starting, press **Admin → Emails → Send me a test email** to confirm SMTP works. Copy backups off the machine; see [docs/backup-restore.md](docs/backup-restore.md). Full guide: [docs/deployment.md](docs/deployment.md).
