@@ -42,6 +42,8 @@ export interface EmailParts {
   /** "Hi Ana,": shown bold above the paragraphs. */
   greeting?: string;
   paragraphs: string[];
+  /** A short value shown large on its own, e.g. a sign-in code. Letter-spaced so it can be read aloud or typed. */
+  hero?: string;
   /** Label and value rows, each drawn as a pastel sticker. */
   facts?: [label: string, value: string][];
   cta?: { label: string; url: string };
@@ -71,6 +73,9 @@ export function renderEmail(parts: EmailParts): { html: string; text: string } {
     ? `<p style="margin:22px 0 18px"><a href="${esc(parts.cta.url)}" style="display:inline-block;background:${CANDY};color:#ffffff;font-size:16px;font-weight:800;text-decoration:none;padding:14px 28px;border-radius:999px;border:2px solid ${INK};box-shadow:3px 3px 0 ${INK}">${esc(parts.cta.label)}</a></p>` +
       `<p style="margin:0 0 4px;font-size:13px;line-height:1.5;color:${MUTED}">Button not working? Paste this link into your browser:<br><a href="${esc(parts.cta.url)}" style="color:${MUTED};word-break:break-all">${esc(parts.cta.url)}</a></p>`
     : "";
+  const hero = parts.hero
+    ? `<p style="margin:4px 0 20px;text-align:center"><span style="display:inline-block;background:${PAPER};border:2px solid ${INK};border-radius:14px;padding:12px 22px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:38px;font-weight:900;letter-spacing:10px;color:${INK}">${esc(parts.hero)}</span></p>`
+    : "";
   const preview = parts.preview
     ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;font-size:1px;line-height:1px">${esc(parts.preview)}</div>`
     : "";
@@ -87,7 +92,7 @@ export function renderEmail(parts: EmailParts): { html: string; text: string } {
 <tr><td style="background:${TONES[parts.tone]};border-bottom:2px solid ${INK};border-radius:20px 20px 0 0;padding:22px 28px 20px">
 <span style="display:inline-block;background:#ffffff;border:2px solid ${INK};border-radius:999px;padding:4px 12px;font-size:12px;font-weight:800;letter-spacing:0.4px;text-transform:uppercase;color:${INK}">${esc(parts.badge)}</span>
 <h1 style="margin:14px 0 0;font-size:30px;line-height:1.1;font-weight:900;letter-spacing:-0.5px;color:${INK}">${esc(parts.heading)}</h1></td></tr>
-<tr><td style="padding:24px 28px 22px">${greeting}${paragraphs}${parts.facts?.length ? factRows(parts.facts) : ""}${cta}</td></tr>
+<tr><td style="padding:24px 28px 22px">${greeting}${paragraphs}${hero}${parts.facts?.length ? factRows(parts.facts) : ""}${cta}</td></tr>
 </table></td></tr>
 <tr><td align="center" style="padding:22px 12px 0"><div>${dots()}</div>
 <p style="margin:10px 0 4px;font-size:14px;font-weight:800;color:${INK}">Split it, settle it.</p>
@@ -98,6 +103,7 @@ export function renderEmail(parts: EmailParts): { html: string; text: string } {
     parts.heading,
     parts.greeting,
     ...parts.paragraphs,
+    parts.hero,
     parts.facts?.length ? parts.facts.map(([label, value]) => `${label}: ${value}`).join("\n") : undefined,
     parts.cta ? `${parts.cta.label}: ${parts.cta.url}` : undefined,
     parts.footnote,

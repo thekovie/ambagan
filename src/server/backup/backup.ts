@@ -125,10 +125,10 @@ export async function createBackup(
     // A single self-contained file: no -wal/-shm companions to lose or forget when copying it elsewhere.
     const copy = new Database(dbCopy);
     copy.pragma("journal_mode = DELETE");
-    // Sessions and pending sign-in links are live credentials. Backups don't need them (everyone just signs in again
+    // Sessions, pending sign-in links and sign-in codes are live credentials. Backups don't need them (everyone just signs in again
     // after a restore), and an off-machine copy must not be a set of working logins. VACUUM so the removed rows
     // don't linger in free pages of the file.
-    copy.exec('DELETE FROM "session"; DELETE FROM "verificationToken"; VACUUM;');
+    copy.exec('DELETE FROM "session"; DELETE FROM "verificationToken"; DELETE FROM "login_code"; VACUUM;');
     copy.close();
     fs.chmodSync(dbCopy, PRIVATE_FILE);
     verifyBackupFile(dbCopy);

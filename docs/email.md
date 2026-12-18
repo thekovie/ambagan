@@ -58,7 +58,7 @@ Deactivated members are not emailed. Whether a message is still worth sending is
 
 ## Sign-in and invitation mail
 
-These carry one-time links, so they are **not** put in the queue (the database would otherwise hold a working link until it was sent). They are sent directly: the admin sees at once whether an invitation went out and can share the link by hand if it didn't. The log records that they were sent or failed, never the link, and they can't be resent from the log (send a new invitation instead).
+These carry one-time codes and links, so they are **not** put in the queue (the database would otherwise hold a working link until it was sent). They are sent directly: the admin sees at once whether an invitation went out and can share the link by hand if it didn't. The log records that they were sent or failed, never the code or link (the sign-in subject is fixed and has no digits), and they can't be resent from the log (send a new invitation instead).
 
 ## Templates
 

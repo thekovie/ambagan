@@ -52,12 +52,23 @@ export function readMails(): CapturedMail[] {
     .map((f) => parse(fs.readFileSync(path.join(MAIL_DIR, f), "utf8")));
 }
 
-/** Waits for a message to the address whose subject matches, and returns the newest such message. */
-export async function waitForMail(to: string, subject: RegExp, timeoutMs = 20_000): Promise<CapturedMail> {
+export function matchingMails(to: string, subject: RegExp): CapturedMail[] {
+  return readMails().filter((m) => m.to.includes(to) && subject.test(m.subject));
+}
+
+/** The six-digit sign-in code in an email. */
+export function codeIn(mail: CapturedMail): string {
+  const match = /\b(\d{6})\b/.exec(mail.text);
+  if (!match) throw new Error(`No six-digit code in:\n${mail.text}`);
+  return match[1];
+}
+
+/** Waits for a message to the address whose subject matches, and returns the newest such message (one beyond `alreadySeen` earlier ones, to wait for a fresh email). */
+export async function waitForMail(to: string, subject: RegExp, timeoutMs = 20_000, alreadySeen = 0): Promise<CapturedMail> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const found = readMails().filter((m) => m.to.includes(to) && subject.test(m.subject)).at(-1);
-    if (found) return found;
+    const matching = matchingMails(to, subject);
+    if (matching.length > alreadySeen) return matching[matching.length - 1];
     if (Date.now() > deadline) {
       const seen = readMails().map((m) => `${m.to} | ${m.subject}`).join("\n  ");
       throw new Error(`No email to ${to} matching ${subject} within ${timeoutMs} ms. Received:\n  ${seen || "(nothing)"}`);

@@ -17,7 +17,7 @@ Everyone gets a statement. Everyone pays in their own wallet app. You check it a
 
 <br />
 
-<img src="docs/screenshots/login.png" alt="The ambagan sign-in page in dark mode: a one-time email link, no password" width="780" />
+<img src="docs/screenshots/login.png" alt="The ambagan sign-in page in dark mode: a one-time email code, no password" width="780" />
 
 </div>
 
@@ -35,7 +35,7 @@ ambagan is the boring, friendly fix:
 - **No money moves through it.** Members pay your GCash, Maya or bank account directly. ambagan only keeps the books.
 - **You are the source of truth.** A payment counts only when you approve it after finding it in your own account. No bank integration, no guessing.
 - **No receipt is ever stored.** Members can scan a receipt screenshot to fill in the form, but the image is read inside their browser and never uploaded.
-- **No passwords.** Sign-in is an emailed one-time link, and only people you invite can get in.
+- **No passwords.** Sign-in is an emailed 6-digit code (the same email carries a one-time link as a fallback), and only people you invite can get in.
 - **One container, one volume.** SQLite, about 50 MiB of memory at idle, daily backups built in.
 
 ## What you get
@@ -110,7 +110,7 @@ ambagan is the boring, friendly fix:
 
 ## How it works
 
-1. **Invite.** You invite friends by email. Sign-in is a one-time emailed link.
+1. **Invite.** You invite friends by email. Sign-in is a 6-digit code emailed to them.
 2. **Statement.** Each month (Asia/Manila), every active member gets a statement and an email. Default is PHP 50.00 due on the 10th, and you set the real amount per plan.
 3. **Pay.** The member opens the statement, pays one of your payment methods in their own app, then reports it. **Scan receipt** can read the reference, amount and time from a screenshot, inside the browser.
 4. **Verify.** The statement shows **Waiting for check**. You find the transaction in your own account and approve or decline. Only your approval marks a statement paid.
@@ -167,7 +167,7 @@ CI runs typecheck, lint, tests, a production build, a Docker build with a health
 
 ## Built with
 
-[Next.js 16](https://nextjs.org) (App Router) · TypeScript · [Tailwind CSS v4](https://tailwindcss.com) · [shadcn/ui](https://ui.shadcn.com) · SQLite with [Drizzle](https://orm.drizzle.team) · [Auth.js](https://authjs.dev) (passwordless email links) · [Nodemailer](https://nodemailer.com) · [Tesseract.js](https://github.com/naptha/tesseract.js) · [Playwright](https://playwright.dev) and [Vitest](https://vitest.dev) · Docker
+[Next.js 16](https://nextjs.org) (App Router) · TypeScript · [Tailwind CSS v4](https://tailwindcss.com) · [shadcn/ui](https://ui.shadcn.com) · SQLite with [Drizzle](https://orm.drizzle.team) · [Auth.js](https://authjs.dev) (passwordless email codes and links) · [Nodemailer](https://nodemailer.com) · [Tesseract.js](https://github.com/naptha/tesseract.js) · [Playwright](https://playwright.dev) and [Vitest](https://vitest.dev) · Docker
 
 ## What runs on its own
 

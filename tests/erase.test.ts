@@ -33,6 +33,7 @@ beforeEach(() => {
     .run();
   db.insert(s.sessions).values({ sessionToken: "tok-ana", userId: ana.id, expires: new Date("2026-12-01") }).run();
   db.insert(s.verificationTokens).values({ identifier: "ana@example.com", token: "hash", expires: new Date("2026-12-01") }).run();
+  db.insert(s.loginCodes).values({ email: "ana@example.com", codeHash: "h", expiresAt: new Date("2026-12-01") }).run();
   db.insert(s.emailLogs).values({ type: "SOA_GENERATED", toEmail: "ana@example.com", userId: ana.id, subject: "Your Spotify statement", payload: '{"name":"Ana Reyes"}', dedupeKey: "k1" }).run();
 });
 
@@ -52,6 +53,7 @@ describe("erasePersonalData", () => {
     expect(db.select().from(s.sessions).where(eq(s.sessions.userId, ana.id)).all()).toEqual([]);
     expect(db.select().from(s.invitations).where(eq(s.invitations.userId, ana.id)).all()).toEqual([]);
     expect(db.select().from(s.verificationTokens).where(eq(s.verificationTokens.identifier, "ana@example.com")).all()).toEqual([]);
+    expect(db.select().from(s.loginCodes).all()).toEqual([]);
 
     // What they typed and what we logged about them is cleared.
     expect(db.select().from(s.payments).get()!.notes).toBeNull();

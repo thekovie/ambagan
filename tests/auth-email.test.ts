@@ -4,9 +4,13 @@ import { LOGO_CID, renderEmail, type EmailParts } from "@/server/email/email-fra
 import { LOGO_PNG_BASE64 } from "@/server/email/logo-png";
 
 describe("auth email templates", () => {
-  it("login email carries the sign-in link, expiry note and a plain-text twin", () => {
-    const mail = loginEmail({ url: "https://app.example.com/api/auth/callback/nodemailer?token=abc&x=1" });
-    expect(mail.subject).toBe("Your ambagan sign-in link");
+  it("login email carries the code, the sign-in link, expiry notes and a plain-text twin", () => {
+    const mail = loginEmail({ code: "042917", url: "https://app.example.com/api/auth/callback/nodemailer?token=abc&x=1" });
+    expect(mail.subject).toBe("Your ambagan sign-in code");
+    expect(mail.subject).not.toMatch(/\d/);
+    expect(mail.text).toContain("042917");
+    expect(mail.html).toContain(">042917<");
+    expect(mail.text).toMatch(/10 minutes/);
     expect(mail.text).toContain("https://app.example.com/api/auth/callback/nodemailer?token=abc&x=1");
     expect(mail.html).toContain("token=abc&amp;x=1");
     expect(mail.text).toMatch(/30 minutes/);
@@ -54,9 +58,9 @@ describe("email look", () => {
   });
 
   it("gives every message the sticker look, the badge and the tagline, in HTML and plain text", () => {
-    const mail = loginEmail({ url: "https://app.example.com/x" });
+    const mail = loginEmail({ code: "123456", url: "https://app.example.com/x" });
     expect(mail.html).toContain("<!DOCTYPE html");
-    expect(mail.html).toContain("🔑 Sign-in link");
+    expect(mail.html).toContain("🔑 Sign-in code");
     expect(mail.html).toContain("Split it, settle it.");
     expect(mail.text).toContain("Split it, settle it.");
     expect(mail.text).not.toContain("<");

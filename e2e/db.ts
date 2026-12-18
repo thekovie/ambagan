@@ -30,6 +30,20 @@ export function makeStatementLate(email: string, daysLate: number): void {
 }
 
 /**
+ * Test-only: ages a person's sign-in codes past the 60 second resend cooldown, so a second sign-in in the same run
+ * does not have to wait it out. The app has no back-dating, so the test states the precondition in its scratch database.
+ */
+export function endResendCooldown(email: string): void {
+  const db = new Database(DB_FILE);
+  try {
+    db.pragma("busy_timeout = 5000");
+    db.prepare("UPDATE login_code SET created_at = created_at - 120000 WHERE email = ?").run(email);
+  } finally {
+    db.close();
+  }
+}
+
+/**
  * Test-only: makes a member's billing start this month, as if they had joined earlier in it.
  *
  * Why it is needed: a member who joins after their plan's due day (the 10th) is deliberately first billed next
