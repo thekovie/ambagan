@@ -67,6 +67,7 @@ export default async function PayPage({ params }: PageProps<"/pay/[statementId]"
               currency={statement.currency}
               outstandingMinor={statement.outstandingMinor}
               action={submitPaymentAction}
+              uncertain="history"
               methods={methods.map((m) => ({ id: m.id, label: m.label, accountName: m.accountName }))}
               defaultDate={toLocalInputValue(new Date())}
             />

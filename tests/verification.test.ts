@@ -118,6 +118,16 @@ describe("approvePayment", () => {
     expect(res).toMatchObject({ ok: true, changed: true });
     expect(paymentOf(p.id)).toMatchObject({ status: "APPROVED", adjustmentNote: "Agreed to waive the rest", amountMinor: 5000 });
     expect(statementOf(st.id)).toMatchObject({ status: "PAID", outstandingMinor: 0 });
+    const log = db.select().from(s.auditLogs).where(eq(s.auditLogs.action, "payment.approved")).get()!;
+    expect(JSON.parse(log.metadata)).toMatchObject({ expectedMinor: 7550, amountMinor: 5000, differenceMinor: 2550, kind: "WAIVED_SHORTFALL" });
+  });
+
+  it("records an overpayment's absolute difference and kind in the audit entry", () => {
+    const st = addStatement(ana.id);
+    const p = report(ana.id, st.id, { amountPesos: "100" });
+    approvePayment(db, { paymentId: p.id, adminId: admin.id, adjustmentNote: "Keeping the extra", now: NOW });
+    const log = db.select().from(s.auditLogs).where(eq(s.auditLogs.action, "payment.approved")).get()!;
+    expect(JSON.parse(log.metadata)).toMatchObject({ differenceMinor: 2450, kind: "ACCEPTED_OVERPAYMENT" });
   });
 
   it("treats an overpayment the same way (needs an explicit note)", () => {

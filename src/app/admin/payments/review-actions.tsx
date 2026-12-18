@@ -1,6 +1,6 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { Check, TriangleAlert } from "lucide-react";
 import { useActionState, useId } from "react";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Input } from "@/components/ui/input";
@@ -10,12 +10,13 @@ import { approvePaymentAction, declinePaymentAction, type ReviewState } from "./
 interface ReviewActionsProps {
   paymentId: string;
   memberName: string;
-  /** When the amounts differ the admin must write why they are accepting it. */
-  amountMatches: boolean;
+  /** Set when the amounts differ: what approving means, and the armed button's text. The admin must write why. */
+  consequence?: string;
+  confirmLabel?: string;
 }
 
 /** Approve (after checking the receiving account) or decline with a reason. Both need a second press. */
-export function ReviewActions({ paymentId, memberName, amountMatches }: ReviewActionsProps) {
+export function ReviewActions({ paymentId, memberName, consequence, confirmLabel }: ReviewActionsProps) {
   const [approve, approveAction] = useActionState<ReviewState, FormData>(approvePaymentAction, {});
   const [decline, declineAction] = useActionState<ReviewState, FormData>(declinePaymentAction, {});
   const uid = useId();
@@ -24,24 +25,27 @@ export function ReviewActions({ paymentId, memberName, amountMatches }: ReviewAc
     <div className="flex flex-col gap-4">
       <form action={approveAction} className="flex flex-col gap-3">
         <input type="hidden" name="paymentId" value={paymentId} />
-        {amountMatches ? null : (
-          <div className="flex max-w-md flex-col gap-2">
-            <Label htmlFor={`${uid}-adjustment`}>Why accept a different amount?</Label>
-            <Input
-              id={`${uid}-adjustment`}
-              name="adjustmentNote"
-              required
-              minLength={3}
-              maxLength={200}
-              autoComplete="off"
-              placeholder="e.g. Agreed to waive the difference"
-              aria-describedby={`${uid}-adjustment-hint`}
-            />
-            <p id={`${uid}-adjustment-hint`} className="text-sm text-muted-foreground">
-              The statement is marked paid in full and this note is kept with the payment.
+        {consequence ? (
+          <div className="flex max-w-md flex-col gap-3">
+            <p id={`${uid}-consequence`} className="flex items-start gap-2 rounded-xl bg-st-butter p-3 text-sm font-bold text-st-ink">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              {consequence}
             </p>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor={`${uid}-adjustment`}>Why accept a different amount?</Label>
+              <Input
+                id={`${uid}-adjustment`}
+                name="adjustmentNote"
+                required
+                minLength={3}
+                maxLength={200}
+                autoComplete="off"
+                placeholder="e.g. We agreed on this amount"
+                aria-describedby={`${uid}-consequence`}
+              />
+            </div>
           </div>
-        )}
+        ) : null}
         {approve.error ? (
           <p role="alert" className="text-sm font-semibold text-destructive">
             {approve.error}
@@ -50,9 +54,11 @@ export function ReviewActions({ paymentId, memberName, amountMatches }: ReviewAc
         <div>
           <ConfirmButton
             variant="candy"
+            className={consequence ? "h-auto min-h-11 whitespace-normal py-2 max-sm:w-full" : undefined}
             confirmLabel={
               <>
-                Sure? Mark paid<span className="sr-only"> for {memberName}</span>
+                {confirmLabel ?? "Sure? Mark paid"}
+                <span className="sr-only"> for {memberName}</span>
               </>
             }
           >

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { formatMinor } from "@/lib/money";
+import { describeMismatch } from "@/lib/payment-mismatch";
 import { requireAdmin } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { kickEmailQueue } from "@/server/email/worker";
@@ -38,7 +38,7 @@ export async function approvePaymentAction(_prev: ReviewState, formData: FormDat
   if (!result.ok) {
     if (result.error === "AMOUNT_MISMATCH") {
       return {
-        error: `The member reported ${formatMinor(result.submittedMinor, result.currency)} but ${formatMinor(result.expectedMinor, result.currency)} is due. Add an adjustment note to accept it anyway.`,
+        error: `${describeMismatch(result.expectedMinor, result.submittedMinor, result.currency).consequence} Add a note saying why to accept it anyway.`,
       };
     }
     return { error: ERRORS[result.error] };

@@ -3,7 +3,7 @@ import { getEnv } from "@/env";
 import { requireAdmin } from "@/server/auth/session";
 import { backupDirFor, listBackups } from "@/server/backup/backup";
 import { getDb } from "@/server/db/client";
-import { listJobRuns } from "@/server/jobs/runner";
+import { lastSuccessfulRun, listJobRuns } from "@/server/jobs/runner";
 import { BACKUP_JOB } from "@/server/jobs/schedule";
 import { listPaymentMethods, usedMethodIds } from "@/server/payments/methods";
 import { AddMethodForm } from "./add-method-form";
@@ -79,7 +79,7 @@ export default async function AdminSettingsPage({ searchParams }: { searchParams
         </div>
       </section>
 
-      <BackupsPanel backups={backups} listError={backupListError} runs={listJobRuns(db, BACKUP_JOB, 1)} dir={backupDir} keep={env.BACKUP_KEEP} />
+      <BackupsPanel backups={backups} listError={backupListError} runs={listJobRuns(db, BACKUP_JOB, 1)} lastSuccess={lastSuccessfulRun(db, BACKUP_JOB)} dir={backupDir} keep={env.BACKUP_KEEP} />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, gt, gte, inArray, lt, lte } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, lt, lte, max } from "drizzle-orm";
 import type { EmailStatus, EmailType } from "@/lib/enums";
 import { recordAudit } from "@/server/audit";
 import type { Db } from "@/server/db/client";
@@ -261,4 +261,28 @@ export function emailCounts(db: Db): Record<EmailStatus, number> {
     counts[row.status] = row.n;
   }
   return counts;
+}
+
+/** Past this long beyond its due time, a waiting message means the sender is stopped or blocked (retries are scheduled in the future). */
+export const STUCK_AFTER_MS = 15 * 60_000;
+
+/**
+ * `failed`: FAILED messages whose last attempt came after the latest SENT one, so it clears once mail flows again (a resend
+ * queues a new row). The last claim leaves `nextAttemptAt` at claim + lease, so the lease is added to the last send to
+ * compare like with like; `createdAt` would hide a failure behind any mail sent during its hours of retries.
+ * `stuck`: still PENDING or SENDING well past its next attempt.
+ */
+export function emailHealth(db: Db, now: Date): { failed: number; stuck: number } {
+  const lastSent = db.select({ at: max(emailLogs.sentAt) }).from(emailLogs).where(eq(emailLogs.status, "SENT")).get()?.at ?? null;
+  const failed = db
+    .select({ n: count() })
+    .from(emailLogs)
+    .where(and(eq(emailLogs.status, "FAILED"), lastSent ? gt(emailLogs.nextAttemptAt, new Date(lastSent.getTime() + LEASE_MS)) : undefined))
+    .get()?.n;
+  const stuck = db
+    .select({ n: count() })
+    .from(emailLogs)
+    .where(and(inArray(emailLogs.status, ["PENDING", "SENDING"]), lt(emailLogs.nextAttemptAt, new Date(now.getTime() - STUCK_AFTER_MS))))
+    .get()?.n;
+  return { failed: failed ?? 0, stuck: stuck ?? 0 };
 }

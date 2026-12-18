@@ -19,7 +19,7 @@ function describeRun(run: JobRun): string {
 }
 
 /** The automatic daily run: when it happens, what the last runs did, and a manual trigger. */
-export function DailyRunPanel({ runs }: { runs: JobRun[] }) {
+export function DailyRunPanel({ runs, lastSuccess }: { runs: JobRun[]; lastSuccess: JobRun | null }) {
   return (
     <section aria-labelledby="daily" className="sheet p-5 sm:p-6 flex max-w-2xl flex-col gap-4">
       <h2 id="daily" className="font-display text-title">
@@ -31,6 +31,7 @@ export function DailyRunPanel({ runs }: { runs: JobRun[] }) {
         reminds anyone who has paid or is waiting on a check. If the app was off at that hour it catches up when it
         starts.
       </p>
+      <p className="text-sm font-semibold">Last successful: {lastSuccess ? formatDateTime(lastSuccess.finishedAt ?? lastSuccess.startedAt) : "never"}</p>
       <DailyRunButton />
       {runs.length === 0 ? (
         <p className="text-sm text-muted-foreground">It hasn&apos;t run yet.</p>

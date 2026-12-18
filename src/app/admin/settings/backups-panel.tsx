@@ -15,12 +15,13 @@ interface BackupsPanelProps {
   listError?: string;
   /** Recent runs of the backup job, newest first. */
   runs: JobRun[];
+  lastSuccess: JobRun | null;
   dir: string;
   keep: number;
 }
 
 /** Daily backups: what exists, whether the last one worked, and a manual trigger. */
-export function BackupsPanel({ backups, listError, runs, dir, keep }: BackupsPanelProps) {
+export function BackupsPanel({ backups, listError, runs, lastSuccess, dir, keep }: BackupsPanelProps) {
   const lastRun = runs[0];
   const lastFailed = lastRun?.status === "FAILED";
 
@@ -46,6 +47,8 @@ export function BackupsPanel({ backups, listError, runs, dir, keep }: BackupsPan
           The last automatic backup failed ({formatDateTime(lastRun.startedAt)}): {lastRun.error}
         </p>
       ) : null}
+
+      <p className="text-sm font-semibold">Last successful: {lastSuccess ? formatDateTime(lastSuccess.finishedAt ?? lastSuccess.startedAt) : "never"}</p>
 
       <BackupButton />
 

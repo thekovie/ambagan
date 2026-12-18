@@ -28,7 +28,7 @@ async function tick(): Promise<void> {
     }
     await runEmailQueue();
   } catch (error) {
-    console.error("Scheduler tick failed", error instanceof Error ? error.message : error);
+    console.error("Scheduler tick failed", error instanceof Error ? (error.stack ?? error.message) : error);
   } finally {
     ticking = false;
   }

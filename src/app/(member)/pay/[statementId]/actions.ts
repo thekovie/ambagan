@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { kickEmailQueue } from "@/server/email/worker";
-import { PAYMENT_ERRORS, parsePaymentFormData, type PaymentFormState } from "@/server/payments/form-data";
+import { PAYMENT_ERRORS, parsePaymentFormData, refusalMessage, type PaymentFormState } from "@/server/payments/form-data";
 import { submitPayment } from "@/server/payments/submit";
 
 /** Records the member's payment report (see `parsePaymentFormData` for what is, and is not, sent). */
@@ -18,7 +18,7 @@ export async function submitPaymentAction(_prev: PaymentFormState, formData: For
   const result = submitPayment(getDb(), { userId: user.id, input: parsed.value });
   if (!result.ok) {
     if (result.error === "DUPLICATE_REFERENCE") return { errors: { transactionRef: PAYMENT_ERRORS.DUPLICATE_REFERENCE } };
-    return { error: PAYMENT_ERRORS[result.error] };
+    return { error: refusalMessage(result.error, "history"), ...(result.error === "NOT_PAYABLE" ? { showHistoryLink: true as const } : {}) };
   }
 
   kickEmailQueue();

@@ -92,6 +92,7 @@ export default async function SharePage({ params, searchParams }: PageProps<"/s/
               </h2>
               <PaymentForm
                 action={submitSharedPaymentAction.bind(null, token)}
+                uncertain="reload"
                 statementId={view.statement.id}
                 currency={view.statement.currency}
                 outstandingMinor={view.statement.outstandingMinor}

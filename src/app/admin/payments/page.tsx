@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/empty-state";
 import { PaymentPill } from "@/components/payment-pill";
 import { formatDateTime } from "@/lib/dates";
 import { formatMinor } from "@/lib/money";
+import { describeMismatch } from "@/lib/payment-mismatch";
 import { requireAdmin } from "@/server/auth/session";
 import { statementTitle } from "@/lib/statement-view";
 import { getDb } from "@/server/db/client";
@@ -45,6 +46,7 @@ export default async function AdminPaymentsPage() {
           <ul className="flex flex-col gap-4">
             {pending.map((p) => {
               const name = p.memberName || p.memberEmail;
+              const mismatch = p.amountMatches ? null : describeMismatch(p.expectedMinor, p.submittedMinor, p.currency);
               return (
                 <li key={p.id} className="sheet overflow-hidden">
                   <div className="bg-st-butter px-5 py-4 text-st-ink sm:px-6">
@@ -65,23 +67,17 @@ export default async function AdminPaymentsPage() {
                         </span>
                       </div>
                     ) : (
-                      <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
-                        <div>
-                          <p className="text-sm font-semibold text-muted-foreground">Statement owes</p>
-                          <p className="font-display text-4xl">{formatMinor(p.expectedMinor, p.currency)}</p>
-                        </div>
-                        <div>
-                          <p className="text-sm font-semibold text-muted-foreground">Member says they sent</p>
-                          <p className="font-display text-4xl">{formatMinor(p.submittedMinor, p.currency)}</p>
-                        </div>
-                      </div>
-                    )}
-
-                    {p.amountMatches ? null : (
-                      <p className="flex max-w-2xl items-start gap-2 rounded-xl bg-st-butter p-3 text-sm font-bold text-st-ink">
-                        <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                        The amounts differ. You can only approve this by recording why you&apos;re accepting it.
-                      </p>
+                      <dl className="grid max-w-2xl grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-1">
+                        <dt className="text-sm font-semibold text-muted-foreground">Expected</dt>
+                        <dd className="font-display text-title">{formatMinor(p.expectedMinor, p.currency)}</dd>
+                        <dt className="text-sm font-semibold text-muted-foreground">Reported</dt>
+                        <dd className="font-display text-title">{formatMinor(p.submittedMinor, p.currency)}</dd>
+                        <dt className="text-sm font-semibold text-muted-foreground">Difference</dt>
+                        <dd className="font-display text-title">
+                          <TriangleAlert className="mr-2 inline size-5 align-[-0.1em]" aria-hidden="true" />
+                          {mismatch?.differenceLabel}
+                        </dd>
+                      </dl>
                     )}
 
                     <dl className="grid max-w-2xl grid-cols-2 gap-x-6 gap-y-3 text-sm">
@@ -129,7 +125,12 @@ export default async function AdminPaymentsPage() {
                       </div>
                     ) : null}
 
-                    <ReviewActions paymentId={p.id} memberName={name} amountMatches={p.amountMatches} />
+                    <ReviewActions
+                      paymentId={p.id}
+                      memberName={name}
+                      consequence={mismatch?.consequence}
+                      confirmLabel={mismatch?.confirmLabel}
+                    />
                   </div>
                 </li>
               );

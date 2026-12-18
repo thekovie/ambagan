@@ -15,6 +15,11 @@ import { getDb } from "@/server/db/client";
 import { SetupChecklist } from "@/components/setup-checklist";
 import { WelcomeCard } from "@/components/welcome-card";
 import { getSetupProgress } from "@/server/setup/progress";
+import { emailHealth } from "@/server/email/queue";
+import { opsHealth } from "@/server/jobs/ops-health";
+import { lastSuccessfulRun, latestFinishedRun } from "@/server/jobs/runner";
+import { BACKUP_JOB, DAILY_JOB } from "@/server/jobs/schedule";
+import { OpsHealthCard } from "@/components/ops-health-card";
 
 export const metadata: Metadata = { title: "Overview" };
 
@@ -33,6 +38,9 @@ export default async function AdminDashboardPage() {
   const overview = getAdminOverview(getDb(), now);
   const setup = getSetupProgress(getDb());
   const { cycle, tickets } = overview;
+  const db = getDb();
+  const jobHealth = (job: string) => ({ latest: latestFinishedRun(db, job), lastSuccess: lastSuccessfulRun(db, job) });
+  const health = opsHealth({ billing: jobHealth(DAILY_JOB), backup: jobHealth(BACKUP_JOB), email: emailHealth(db, now) }, now);
   const month = periodLabel(overview.period);
   const currency = tickets[0]?.statement.currency ?? "PHP";
 
@@ -126,6 +134,8 @@ export default async function AdminDashboardPage() {
           </ul>
         </section>
       ) : null}
+
+      {setup.complete || cycle.count > 0 ? <OpsHealthCard rows={health} /> : null}
 
       {tickets.length > 0 ? (
         <section aria-labelledby="month-stickers" className="flex flex-col gap-5">

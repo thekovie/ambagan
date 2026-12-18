@@ -14,5 +14,8 @@ const MANILA_UTC_OFFSET_HOURS = 8; // no daylight saving
  * sure that happens only once per day).
  */
 export function shouldRunDaily(now: Date): boolean {
-  return (now.getUTCHours() + MANILA_UTC_OFFSET_HOURS) % 24 >= RECONCILE_HOUR_MANILA;
+  return manilaHour(now) >= RECONCILE_HOUR_MANILA;
 }
+
+/** The hour of the day in Manila, 0–23. */
+export const manilaHour = (now: Date): number => (now.getUTCHours() + MANILA_UTC_OFFSET_HOURS) % 24;

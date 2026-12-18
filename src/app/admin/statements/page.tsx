@@ -15,7 +15,7 @@ import { listPendingPenalties } from "@/server/billing/penalty";
 import { periodLabel, RECENT_PERIOD_COUNT, recentPeriods } from "@/server/billing/period";
 import { listStatements } from "@/server/billing/statements";
 import { getDb } from "@/server/db/client";
-import { listJobRuns } from "@/server/jobs/runner";
+import { listJobRuns, lastSuccessfulRun } from "@/server/jobs/runner";
 import { DAILY_JOB } from "@/server/jobs/schedule";
 import { listSubscriptions } from "@/server/subscriptions/service";
 import { CancelStatement } from "./cancel-statement";
@@ -52,7 +52,7 @@ export default async function AdminStatementsPage({ searchParams }: PageProps<"/
         </p>
       </header>
 
-      <DailyRunPanel runs={listJobRuns(db, DAILY_JOB, 5)} />
+      <DailyRunPanel runs={listJobRuns(db, DAILY_JOB, 5)} lastSuccess={lastSuccessfulRun(db, DAILY_JOB)} />
 
       {pending.length > 0 ? (
         <section aria-labelledby="late-fees" className="sheet flex max-w-3xl flex-col gap-4 p-5 sm:p-6">

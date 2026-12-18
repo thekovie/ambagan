@@ -54,7 +54,7 @@ The script, in order: stops the app; **checks the chosen backup is healthy befor
 Things to know:
 
 - Anything that happened after the backup is lost: payments reported, approvals, emails queued. If members paid in that window, they'll need to report again (check **Emails** and ask in your group).
-- **Everyone has to sign in again** after a restore (sessions aren't in backups), including you: use the sign-in link on the login page. Sign-in links requested before the restore stop working.
+- **Everyone has to sign in again** after a restore (sessions aren't in backups), including you: request a new 6-digit sign-in code on the login page. Codes requested before the restore stop working.
 - The email queue is part of the database, so emails queued or sent after the backup are rewound: some already-sent messages may be sent again, and ones queued after it are gone. Check the **Emails** page right after restoring.
 - A backup from an older version of ambagan is upgraded automatically when the app starts (migrations run at startup). A backup from a *newer* version is refused by the script.
 - If the copy step fails (disk full, permissions), the script puts your previous data back and starts the app again. If it is interrupted by something else, the app is left stopped and the message says where your previous data is.

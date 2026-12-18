@@ -4,6 +4,8 @@ import { parsePaymentForm, type PaymentInput } from "./form";
 export interface PaymentFormState {
   errors?: Record<string, string>;
   error?: string;
+  /** Offer a link to the member's History: the payment may already be in. */
+  showHistoryLink?: true;
 }
 
 const OTHER = "Other";
@@ -16,6 +18,13 @@ export const PAYMENT_ERRORS = {
   DUPLICATE_REFERENCE:
     "That reference number has already been reported. Check the number on your receipt, or ask the admin if you think this is a mistake.",
 } as const;
+
+/** The message for a refused report. NOT_PAYABLE also fires for a statement just paid, so it says where to look. */
+export function refusalMessage(error: keyof typeof PAYMENT_ERRORS, surface: "history" | "reload"): string {
+  if (error !== "NOT_PAYABLE") return PAYMENT_ERRORS[error];
+  const hint = surface === "history" ? "If you just sent a payment, check History." : "If you just sent a payment, reload this page.";
+  return `${PAYMENT_ERRORS.NOT_PAYABLE} ${hint}`;
+}
 
 /**
  * Reads the payment report out of the form. Only the structured fields the person confirmed arrive here:
