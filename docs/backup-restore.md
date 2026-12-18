@@ -9,7 +9,7 @@ Each backup is a folder `backups/<time>/` (named for the Manila time it was take
 - `ambagan.db`: a complete, self-contained copy of the database. It is taken with SQLite's online backup API, so it is safe while the app is running and includes changes that haven't yet been folded into the main file. The copy is switched to a single-file format (no `-wal`/`-shm` companions to forget).
 - `assets/`: a copy of the QR images, if any.
 
-Before a backup counts, it is **verified**: SQLite's own integrity check must pass and the copy must contain ambagan's tables. It is written to a temporary folder first and renamed into place only when it passes, so an interrupted or failed backup never looks like a good one (and leaves nothing behind). Folders and files are private to the app's user (`0700` / `0600`), because a backup holds member emails, names and payment references. **Sign-in sessions and pending sign-in links are left out** of every backup (they are live credentials), so a copy that leaks is not a set of working logins.
+Before a backup counts, it is **verified**: SQLite's own integrity check must pass and the copy must contain ambagan's tables. It is written to a temporary folder first and renamed into place only when it passes, so an interrupted or failed backup never looks like a good one (and leaves nothing behind). Folders and files are private to the app's user (`0700` / `0600`), because a backup holds member emails, names and payment references. **Sign-in sessions, pending sign-in links and sign-in codes are left out** of every backup (they are live credentials), so a copy that leaks is not a set of working logins.
 
 ## Schedule, rotation and settings
 

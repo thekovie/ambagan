@@ -26,6 +26,8 @@ Everyone gets a statement. Everyone pays in their own wallet app. You check it a
 > **Ambagan** (Tagalog) is the act of friends pooling money for something they share.
 > This app is built for a group of about 3 to 6 people in the Philippines (PHP, Asia/Manila time, GCash, Maya and bank transfers), but nothing stops you using it elsewhere.
 
+**This repo and the hosted instance.** This repository is the self-hostable project. Kovie also runs a private, invitation-only instance of it for friends; registration there is closed and it isn't a service others can sign up for.
+
 ## Why it exists
 
 Group chats are a bad ledger. Someone sends a screenshot, someone else forgets, and the person who fronts the money ends up scrolling back through weeks of messages to work out who still owes what.
@@ -197,6 +199,7 @@ The quick answers are in [docs/deployment.md](docs/deployment.md#troubleshooting
 
 ## Known limitations
 
+- **No offline use.** The app can be installed to the home screen, but it has no service worker and caches nothing, so every screen needs a connection. On iOS, sign in inside the installed app with the 6-digit code (a link opened from Mail signs in Safari, not the app).
 - **Receipt scanning has only been tested on synthetic receipts.** Accuracy on real GCash, Maya and MariBank screenshots is unmeasured, which is why every field is shown for the member to confirm. It can be skipped entirely.
 - **Payments are whole-statement.** A different amount is only accepted if the admin records why (treating it as settled in full). There are no partial payments or allocations.
 - **Verification is manual by design.** There is no bank or wallet integration, and no receipt is stored, so the admin's own account is the evidence.

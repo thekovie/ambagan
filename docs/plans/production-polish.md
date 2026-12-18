@@ -8,8 +8,8 @@ The work runs as four slices, one per session, in the brief's phase order. Decis
 |---|---|---|
 | 1 | §4 Email OTP, §5 destination preservation | Status: landed (PR #68) |
 | 2 | §2 Branding, §3 metadata and social previews | Status: landed (PR #69) |
-| 3 | §6 error boundaries, §7 payment mismatch confirmation, §8 ops indicators | Status: landed (PR pending) |
-| 4 | §9 PWA, §10 repo housekeeping, docs, full regression and Docker build | Status: planned |
+| 3 | §6 error boundaries, §7 payment mismatch confirmation, §8 ops indicators | Status: landed (PR #70) |
+| 4 | §9 PWA, §10 repo housekeeping, docs, full regression and Docker build | Status: landed (PR pending) |
 
 ## Ask ledger
 
@@ -433,7 +433,7 @@ Follow-ups: `.shots/follow-ups.md`. Follow-up 1 done: OG alt now comes from `gen
 
 ## Slice 3 — Error boundaries, payment mismatch, ops indicators
 
-Status: landed (PR pending)
+Status: landed (PR #70)
 
 Branch `feat/reliability` from `main` at `cf97fc6`. Ask-ledger rows E1–E3, P1, O1–O5 (O5 added below). Decisions D7, D8 apply. Next 16.4.6 docs read: `node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/error.md`, `instrumentation.md`.
 
@@ -547,3 +547,113 @@ Each row is one link (`min-h-14`, like "At a glance"); status = icon + word, nev
 ### Baseline
 
 `.shots/before/`: 24 states (390/1280, dark 390 for mismatch), full-page, with geometry JSON. Data: scratch DB `/private/tmp/claude-501/s/457313972432/scratchpad/shoot.db`, script `scratchpad/shoot-script-keep.mjs` (statements `st-verify`/`st-unpaid` for Ana Reyes, payment `pay-shoot` 3000 shortfall / 7000 overpayment on ₱50.00, failing rows `em-fail`, `jr-fail`). Dev on PORT=3400. Full-page shots show the fixed header/dock mid-image (capture artifact).
+
+## Slice 4 — PWA, repo housekeeping, docs, full regression
+
+Status: landed (PR pending)
+
+Branch `feat/pwa-polish` from `main` at `1d63152`. Ask-ledger rows W1–W3, R1–R3, T1 (final pass), X1. Decisions D7, D8, D9 apply. Next 16.4.6 docs read: `node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/01-metadata/manifest.md`, `app-icons.md`.
+
+### Ask ledger additions (brief §9–§10, verbatim)
+
+| # | User's words (brief) | Planned change | Status |
+|---|---|---|---|
+| W1a | "Add a web app manifest." | `src/app/manifest.ts` → `/manifest.webmanifest` | done |
+| W1b | "Provide 192×192 and 512×512 icons." | `/app-icon/192`, `/app-icon/512` PNGs | done |
+| W1c | "Provide a maskable icon." | `/app-icon/maskable` 512 PNG, mark inside the 80% safe zone, `purpose: "maskable"` | done |
+| W1d | "Configure standalone display mode." | Standalone from manifest `display`; `appleWebApp` emits `mobile-web-app-capable`, `apple-mobile-web-app-title`, status-bar-style `default` | done |
+| W1e | "Configure application name, description, and theme colors." | name/short_name `ambagan`, `getBrand().description`, `theme_color`/`background_color` `#fff4f2` | done |
+| W1f | "Use existing brand assets." | Coin mark (`LOGO_SLICES`) on the pastel ground, same renderer as `apple-icon.tsx` | done |
+| W2 | "Do not cache authenticated pages, payment details, statements, or other sensitive information for offline access." / "A full offline-first architecture is outside the scope" | No service worker, nothing cached | done |
+| W3 | "Verify the home-screen experience on iOS and Android." | Manifest + icons checked in Chrome devtools (installability); real devices = You need to do | done |
+| R1a | "A lightweight, self-hosted shared expense and payment management portal for friends." | `gh repo edit --description` verbatim | done |
+| R1b | "Configure the production website URL." | `gh repo edit --homepage https://ambagan.thekovie.com` | done |
+| R1c | "Add relevant repository topics: expense-sharing, bill-splitting, self-hosted, nextjs, typescript, sqlite, philippines" | `gh repo edit --add-topic` ×7 | done |
+| R2 | "Configure a repository social preview image." | GitHub UI only (no API): You need to do, PNG from `/opengraph-image` | done |
+| R3a | "Update the README to distinguish the open-source project from Kovie's privately hosted instance." | New README section after the "Ambagan (Tagalog)" blockquote, before "Why it exists" (wording in Approach 6) | done |
+| R3b | "Update authentication and deployment documentation to reflect implemented changes." | Drift fixes + PWA note (Approach 6 list) | done |
+| R3c | "Document any new environment variables, configuration options, or database migrations." | `INSTANCE_OWNER` documented (slice 2). `0005` is named nowhere: add it to `docs/deployment.md` Updating. No new env or migration this slice | done |
+| R4 | §13 "Document implementation decisions, migrations, and deployment requirements" / §14 deliverables | Slice 4 PR body: summary, affected files, migration/deploy steps (0005: backup first; nothing new this slice), known limitations (C9 previews and W3 devices unverified, in-memory limiter, R2 manual); README `## Known limitations` gains the PWA lines | done |
+| T1 | §11 list incl. "PWA manifest and application icons", "Production Docker build and startup", "Database migration compatibility" | Manifest + icon tests; `tests/migration-0005.test.ts`; full `typecheck/lint/test/e2e`; Docker build + run (Done when); each §11 line mapped to a test file, gaps listed in the PR body | done |
+
+### Today
+
+- Icons: `src/app/icon.svg` (favicon), `src/app/apple-icon.tsx:1-22` (180px `ImageResponse`, mark 150/180 on `#fff4f2`). No manifest, no 192/512, no maskable.
+- Viewport: `src/app/layout.tsx:24-29` sets `themeColor` light `#fff4f2` / dark `#1e111b`; no `viewportFit`, no `appleWebApp`.
+- Safe areas already used but inert without `viewport-fit=cover`: dock `globals.css:381`, shell bottom padding `app-shell.tsx:47`.
+- D7 native feel already done: tap highlight `globals.css:152`, dock hover gated `globals.css:428`.
+- Proxy matcher `src/proxy.ts:59` excludes `apple-icon`, `opengraph-image`, `icon.svg`; manifest/new icons would currently get the CSP + signed-out redirect pass (not redirected: not in `SIGNED_IN_PREFIXES`, but processed). Test at `tests/metadata.test.ts:32-36`.
+- CSP `src/lib/csp.ts:17` `default-src 'self'` covers `manifest-src`.
+- Repo: public, description/homepage/topics all empty (`gh repo view`).
+- Docs: README already describes codes (`README.md:38,113`) and `INSTANCE_OWNER` (`:145`) but nowhere separates the open-source project from the hosted instance. `docs/database.md:24` has `login_code`; `docs/deployment.md:24` has `INSTANCE_OWNER`.
+- Docker: `Dockerfile` multi-stage standalone; healthcheck hits `/api/health`.
+
+### Approach
+
+1. Extract the coin-on-pastel `ImageResponse` from `apple-icon.tsx` into `src/components/brand/coin-icon.tsx` → `coinIcon(size, markRatio)`; `apple-icon.tsx` calls it (output unchanged: 180, ratio 150/180).
+2. `src/app/app-icon/[variant]/route.tsx`: `GET` for `192` | `512` (mark ratio 150/180, same as `apple-icon`) | `maskable` (512, mark ratio 0.6 so it sits inside the 80% safe circle). `generateStaticParams` so all three prebuild, plus `dynamicParams = false` so anything else 404s (the default would render unknown params at request time).
+3. `src/app/manifest.ts`: `name`/`short_name` "ambagan", `description: getBrand().description`, `start_url: "/"`, `scope: "/"`, `display: "standalone"`, `background_color`/`theme_color` `#fff4f2`, `icons` = 192, 512 (`purpose: "any"`), maskable 512 (`purpose: "maskable"`). `export const dynamic = "force-dynamic"` so `INSTANCE_OWNER` is read at request time (the build has no env, `brand.ts:1`).
+4. `layout.tsx` viewport gains `viewportFit: "cover"` (activates the existing safe-area insets); metadata gains `appleWebApp: { capable: true, title: "ambagan", statusBarStyle: "default" }`. Side effects of cover: `bill-builder.tsx:351,365` `sticky bottom-24` → `bottom-[calc(6rem+env(safe-area-inset-bottom))]` (else the step nav touches the dock on notched iPhones); landscape: body `padding-inline` safe-area insets (D12).
+5. Proxy matcher adds `manifest.webmanifest|app-icon/`; metadata test adds `/manifest.webmanifest`, `/app-icon/192`, `/app-icon/maskable` to "skips".
+6. Docs:
+   - README section (verbatim): "**This repo and the hosted instance.** This repository is the self-hostable project. Kovie also runs a private, invitation-only instance of it for friends; registration there is closed and it isn't a service others can sign up for." Say "public repository", not "open-source licensed" (no `LICENSE` file).
+   - README `## Known limitations`: no offline use; on iOS sign in inside the installed app with the 6-digit code.
+   - `docs/deployment.md:14` "use the emailed link" → the code; Updating section: "`0005` adds `login_code` (additive: one table, one index). Take a backup before updating, as for any migration. An older image ignores the table."; PWA note: manifest/icons are served by the app without a session (don't put them behind proxy auth); on iOS the installed app has its own storage, so a magic link opened from Mail signs in Safari, not the app: use the code.
+   - `docs/testing.md:25` admin signs in with the emailed code; `docs/backup-restore.md:12` add sign-in codes to what's left out; `docs/billing.md:83` prune also covers sign-in codes.
+7. `gh repo edit` (R1, per D9/D11), then full regression + Docker (T1).
+
+Rejected: static PNGs in `public/` (a second copy of the logo that drifts; `logo-png.ts` already shows the regenerate-by-hand cost). Rejected: `icon.tsx` + `generateImageMetadata` (adds three more `<link rel=icon>` tags next to `icon.svg`).
+
+### Reuse
+
+`LOGO_SLICES`/`LOGO_HEX`/`LOGO_STROKE`/`LOGO_VIEWBOX` (`components/brand/logo-mark`), `getBrand()`, `tests/metadata.test.ts` matcher pattern, existing safe-area CSS.
+
+### Not doing
+
+Service worker, offline page, install prompt UI, splash screens (`apple-touch-startup-image`), dark-variant icons, screenshots/shortcuts in the manifest, a LICENSE file, any README rewrite beyond the instance and limitations lines.
+
+### States
+
+- `/manifest.webmanifest`: 200 signed-out, JSON with 3 icons; owner set vs unset changes description only.
+- `/app-icon/192|512|maskable`: PNG of the stated size, signed-out 200; `/app-icon/foo` 404.
+- Chrome devtools → Application → Manifest: no installability errors; maskable preview shows the whole coin.
+- Pages unchanged visually at 390/1280; on notched iPhone the dock clears the home indicator (now that insets apply); bill-builder step nav keeps its gap above the dock.
+- Landscape on a notched iPhone: body padded by the side insets; nothing under the notch.
+- Installed launch: standalone, opens `/` → role home or `/login`.
+
+### Decisions
+
+- **D7 Mobile scope** (carried): responsive + native feel; remaining item is `viewportFit: "cover"`.
+Settled 2026-12-18 (AskUserQuestion).
+- **D9 Production URL**: `https://ambagan.thekovie.com`.
+- **D11 Repo metadata write**: yes, `gh repo edit` during the build (description verbatim, homepage, 7 topics).
+- **D12 Landscape under the notch**: keep `cover`; `globals.css` base `body { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }` (zero in portrait).
+
+### Assumptions
+
+- Manifest `theme_color` is the light value; dark mode keeps the `themeColor` media meta (manifest has one colour).
+- `statusBarStyle: "default"` (not `black-translucent`), so iOS never draws content under the status bar and the sticky header needs no top inset.
+- Manifest `background_color` is light too, so Android's dark-mode splash flashes light briefly.
+- No baseline shots: nothing visible changes in a desktop/emulated browser; verify shoots the icons and devtools manifest pane as new states.
+
+### Done when
+
+**Automated**: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm e2e`. New: `tests/manifest.test.ts` (fields, 3 icons with sizes/purpose, description follows `INSTANCE_OWNER`; icon route returns `image/png` with PNG-header width/height per variant, 404 for unknown); matcher skips manifest + `/app-icon/*`; `tests/migration-0005.test.ts` (pattern and `foldersUpTo` from `migration-0002.test.ts`: seed a 0004 DB with user/statement/payment, apply 0005, rows intact, `login_code` + `login_code_email_created_idx` exist).
+
+Docker (also in CI `ci.yml:54-76`; local run is the pre-PR check):
+```
+docker build -t ambagan:slice4 .
+docker run -d --name ambagan-s4 -p 3000:3000 -v ambagan-s4-data:/data -e AUTH_SECRET="$(openssl rand -base64 32)" -e APP_URL=http://localhost:3000 -e ADMIN_EMAIL=ci@example.com -e SMTP_HOST=localhost -e SMTP_FROM_EMAIL=ci@example.com ambagan:slice4
+```
+Wait ≤ 40s for `healthy`; `/api/health` 200; `/manifest.webmanifest` 200; `curl /login | grep 'rel="manifest"'`. Then `docker stop`, `docker cp ambagan-s4:/data/ambagan.db`, `sqlite3 … "select count(*) from __drizzle_migrations; select name from sqlite_master where name='login_code'"` → 6 and `login_code` (migrations log nothing). Clean up: `docker rm -f ambagan-s4; docker volume rm ambagan-s4-data`.
+
+**Manual**: devtools Manifest pane; maskable preview; one landscape check (`mobile-native`).
+
+### Skills
+
+`mobile-native` (viewport-fit, standalone, safe areas), `frontend-a11y` n/a (no new UI), project `AGENTS.md` (Next docs first).
+
+### You need to do (slice 4)
+
+- [ ] Install to home screen on an iPhone and an Android phone after deploy (W3).
+- [ ] Upload the repository social preview image in GitHub → Settings → Social preview, using `<APP_URL>/opengraph-image` saved as PNG (R2).
