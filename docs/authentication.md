@@ -1,6 +1,6 @@
 # Authentication
 
-Invitation-only, passwordless. Members sign in with a one-time email link; there is no self-signup.
+Invitation-only, passwordless. Members sign in with a 6-digit emailed code (the same email carries a one-time link as a fallback); there is no self-signup.
 
 ## Stack
 
@@ -11,29 +11,31 @@ Invitation-only, passwordless. Members sign in with a one-time email link; there
 ## Flow
 
 1. **Admin invites a member** (Admin → Members): a `user` row (`MEMBER`) is created and `createInvitation()` issues a 256-bit token. Only its SHA-256 is stored (`invitation.token_hash`). Links expire after 7 days; a new invitation revokes older pending ones for that member.
-2. The member opens `/invite/<token>`. A valid link shows a confirm button; `acceptInvite` marks the invitation used (single use, conditional update) and requests a sign-in link for the member's address.
-3. **Sign-in link** (`/login` or step 2): `requestLoginLink` validates the email with Zod, applies rate limits, and calls Auth.js `signIn("nodemailer")`. The link works once and lasts 30 minutes (a link is as good as a password while it is valid; asking again is one tap). Asking again within two minutes shows the same "check your email" page and sends nothing, because the link emailed a moment ago still works; this is a cooldown, never an error, so nobody can use it to lock someone else out. Opening it sets `emailVerified`, creates a session and redirects to `/dashboard`.
-4. **Sign out** deletes the session row (`signOutAction`).
+2. The member opens `/invite/<token>`. A valid link shows a confirm button; `acceptInvite` marks the invitation used (single use, conditional update), requests a sign-in code for the member's address and shows the code step for that fixed address.
+3. **Request a code** (`/login`, or the invite page): `requestLoginCode` validates the email with Zod and the optional `next` with `safeNext`, applies the per-IP limit, and calls Auth.js `signIn("nodemailer", { redirect: false })`. Inside `sendVerificationRequest`, `issueLoginCode` (one write transaction) enforces the 60-second resend cooldown, marks the address's open codes invalidated and stores a new row (HMAC-SHA256 of `email:code`, key derived from `AUTH_SECRET` with HKDF, as for share links; 10-minute expiry). Mail goes out only if `checkSignIn` passes, but a row is stored for every valid address, so the reply, the countdown and the attempt limits are identical for members and strangers. The email carries the code and, as a fallback, the Auth.js link (works once, 30 minutes).
+4. **Enter the code** (`verifyLoginCode` in `login/actions.ts`): per-IP limit (30 per 15 minutes), then one write transaction: refuse if the address has 10 failed tries across all its codes in the last 15 minutes (resending cannot reset this), count the try *before* comparing (max 5 per code), compare the HMAC in constant time, and mark the code consumed with a conditional update (single use, safe under concurrent requests). Every refusal reads "That code didn't work or has expired".
+5. **Hand-off to Auth.js**: on success `mintHandoffToken` stores a 256-bit, one-minute token in `verificationToken` in the exact shape Auth.js stores its own links (sha256 of token + `AUTH_SECRET`, which `buildConfig` sets explicitly), and the action returns the callback URL. The browser opens it with `window.location.assign` (never a server-action `redirect()`: Next would fetch the callback itself and the session cookie would be lost). The unmodified Auth.js callback re-runs the `signIn` check, sets `emailVerified`, creates the database session and redirects to `callbackUrl`. `tests/sign-in-flow.test.ts` runs the real callback to pin this.
+6. **Destination**: `/login?next=/statements/<id>` (set by the proxy, or by `requireUser`/`requireAdmin` for a stale cookie via the `x-next-path` header the proxy sets) is carried through both steps as a hidden field and passed as the Auth.js `callbackUrl`. `safeNext` accepts only a path inside a signed-in area (no `//`, backslash, scheme, dot segments, encoded slash or dot, control characters, more than 512 characters), and the Auth.js `redirect` callback (`authRedirect`) allows only same-origin paths that pass it, or exactly `/login` for sign-out. Anything else lands on `/`, which sends admins to `/admin/dashboard` and members to `/dashboard`. The destination page still runs its own authorization (`requireUser`, statement ownership).
 
 ## Who may sign in (`checkSignIn`)
 
 - Email must belong to an existing, active `user`.
 - Exception: `ADMIN_EMAIL` bootstraps (or promotes) the first administrator on its first request.
 - Unknown and deactivated addresses get the same "check your email" page as valid ones, but no email is sent. This avoids revealing who is in the group.
-- The Auth.js `signIn` callback re-checks at the moment the link is opened, so a member deactivated after the link was sent cannot use it.
+- The Auth.js `signIn` callback re-checks at the moment the code or link is used, so a member deactivated after the code was sent cannot use it.
 
 ## Authorization
 
 - `requireUser()` / `requireAdmin()` (`src/server/auth/session.ts`) run in the `(member)` and `admin` layouts and in every page. Server actions must call them again (layouts do not protect actions).
 - `canAccess(user, role)` is the single rule: deactivated users have no access; admins can do everything members can.
 - Signed-in non-admins get a **404** on `/admin/*`.
-- `src/proxy.ts` redirects requests with no session cookie to `/login`. It is a UX shortcut only: it cannot validate a session, so it is never the security boundary.
+- `src/proxy.ts` redirects requests with no session cookie to `/login?next=<path>`. It is a UX shortcut only: it cannot validate a session, so it is never the security boundary.
 
 ## Abuse protection
 
 - **Pinned origin:** `AUTH_URL` is set from `APP_URL` on every request, so emailed links (and Auth.js redirects) always use our own origin and a forged `Host`/`X-Forwarded-Host` cannot redirect a sign-in token to an attacker's site.
 - **Only server actions can request links.** `POST /api/auth/*` returns 404; the route serves only `GET` (magic-link callback, csrf, session). This keeps the limiters below on every entry path.
-- Fixed-window in-memory limiter (`src/server/auth/rate-limit.ts`): a two-minute cooldown per address (never shown as an error: the link emailed a moment ago still works, so nobody can use it to lock someone else out) and 20 requests per client per 15 minutes (an IPv6 client is its whole /64 block), bounded to 2000 tracked keys (oldest evicted in O(1)). Single process only; move to SQLite if the app ever runs more than one instance.
+- Per address the limits live in the database (`login_code`): a 60-second resend cooldown (never shown as an error, so nobody can use it to lock someone else out), 5 tries per code and 10 failed tries per 15 minutes across codes. Fixed-window in-memory limiter (`src/server/auth/rate-limit.ts`) per client: 20 code requests and 30 code checks per 15 minutes (an IPv6 client is its whole /64 block), bounded to 2000 tracked keys (oldest evicted in O(1)). Single process only; move to SQLite if the app ever runs more than one instance.
 - **Client IP** (`client-ip.ts`) is the *last* `X-Forwarded-For` entry, i.e. the hop appended by our single trusted proxy. Earlier entries and `X-Real-IP` are client-controlled and ignored. The reverse proxy must append to (not blindly pass through) `X-Forwarded-For`; Caddy, Traefik, nginx and Coolify's proxy do.
 - **Constant-latency sign-in:** the login email is sent without awaiting SMTP, so response time doesn't reveal whether an address exists. Sign-in mail is sent directly, never queued or retried (the link is a secret that is not stored): a failure is logged on the Emails page and the person simply requests a new link.
 - A deactivated member with a live cookie is treated as signed out (no redirect loop).
@@ -66,12 +68,12 @@ An ambag bill gives every person their own statement, and every statement has a 
 ## Tests
 
 - `tests/auth-domain.test.ts`: tokens, no-self-signup gate, admin bootstrap/promotion, deactivated users, invitation lifecycle (hash-only storage, expiry, single use, revocation), rate limiter, role rule.
-- `tests/auth-email.test.ts`: link content, HTML escaping.
+- `tests/auth-email.test.ts`: code and link content, HTML escaping. `tests/login-code.test.ts`: generation, hashing, expiry, caps, replay, cooldown, concurrency. `tests/safe-next.test.ts`: open-redirect vectors. `tests/sign-in-flow.test.ts`: the real Auth.js callback. `tests/login-path.test.ts`: stale session keeps its destination.
 - Manually verified against a running dev server with a scratch database (see PROJECT_LOG.md): admin bootstrap, unknown address, member vs admin routes, deactivation of a live session, link reuse, invite acceptance.
 
 ## Known limitations
 
-- Rate limits reset on restart. The per-address limit means anyone can briefly stop a specific member from requesting a link (6-person app; the admin can re-invite, which has no per-address limit).
+- Per-client limits reset on restart. The code limits are per address, so someone who keeps guessing a member's address can block that member's *codes* for 15 minutes (the emailed link still works). A sign-in, sign-out, sign-in within 60 seconds sends no new code (the countdown shows it). The dev-mode console mail print includes the code (development only; production requires SMTP).
 - The sign-in link is redeemed by a plain GET, so an email security scanner that prefetches links can use it up; request a new one. (The invite flow already uses a confirm button.)
 - `ADMIN_EMAIL` is promoted to admin on every sign-in; changing the variable does not demote the previous admin.
 - An invitation is consumed when accepted, before the email is sent; if SMTP is down the member falls back to `/login`.

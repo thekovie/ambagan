@@ -76,6 +76,25 @@ export const verificationTokens = sqliteTable(
   (t) => [primaryKey({ columns: [t.identifier, t.token] })],
 );
 
+/**
+ * Emailed six-digit sign-in codes. Only a keyed hash is stored. A row is never deleted when replaced (`invalidated_at`),
+ * so failed attempts still add up per address across resends. Rows exist for unknown addresses too (no enumeration).
+ */
+export const loginCodes = sqliteTable(
+  "login_code",
+  {
+    id: id(),
+    email: text("email").notNull(),
+    codeHash: text("code_hash").notNull(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    consumedAt: integer("consumed_at", { mode: "timestamp_ms" }),
+    invalidatedAt: integer("invalidated_at", { mode: "timestamp_ms" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("login_code_email_created_idx").on(t.email, t.createdAt)],
+);
+
 /** Admin-issued invitation. Only the SHA-256 of the token is stored. */
 export const invitations = sqliteTable(
   "invitation",

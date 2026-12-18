@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "Emails" };
 const LIST_LIMIT = 50;
 const TYPE_LABELS: Record<string, string> = {
   INVITATION: "Invitation",
-  LOGIN: "Sign-in link",
+  LOGIN: "Sign-in code",
   SOA_GENERATED: "New statement",
   DUE_TOMORROW: "Due tomorrow",
   DUE_TODAY: "Due today",
@@ -38,7 +38,7 @@ const TILE: Record<EmailStatus, string> = {
   SKIPPED: "bg-st-lilac",
 };
 
-/** The sign-in link and invitation are one-time secrets that are never stored, so they can't be resent. */
+/** The sign-in code and invitation are one-time secrets that are never stored, so they can't be resent. */
 const canResend = (type: string, status: string) =>
   type !== "LOGIN" && type !== "INVITATION" && (status === "SENT" || status === "FAILED");
 

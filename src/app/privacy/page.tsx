@@ -72,7 +72,7 @@ export default function PrivacyPage() {
             you add one. The admin uses these to check that the money arrived.
           </li>
           <li>
-            <strong>Sign-in details:</strong> one-time sign-in links, and a session while you are signed in.
+            <strong>Sign-in details:</strong> one-time sign-in codes and links, and a session while you are signed in.
           </li>
           <li>
             <strong>A log</strong> of the emails we sent you (address, subject, when) and of changes made in the app (who did what, when).
@@ -131,6 +131,7 @@ export default function PrivacyPage() {
       <Section id="keep" title="How long we keep it">
         <dl className="divide-y divide-border">
           {[
+            ["Sign-in codes", "10 minutes, or until used; removed daily"],
             ["Sign-in links", "30 minutes, or until used"],
             ["Invitations", "7 days"],
             ["Signed-in sessions", "Up to 30 days since you last used ambagan"],

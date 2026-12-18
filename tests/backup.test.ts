@@ -117,9 +117,12 @@ describe("what a backup leaves out and survives", () => {
     db.insert(s.sessions).values({ sessionToken: "live-bearer-token", userId: user.id, expires: new Date("2027-01-01") }).run();
     db.insert(s.verificationTokens).values({ identifier: "ana@example.com", token: "hashed-link", expires: new Date("2027-01-01") }).run();
 
+    db.insert(s.loginCodes).values({ email: "ana@example.com", codeHash: "h", expiresAt: new Date("2027-01-01") }).run();
+
     await createBackup(db, { dir: backupsDir, assetsDir, now: NOW, keep: 14 });
 
     const copy = openDb(path.join(backupsDir, NAME, "ambagan.db"));
+    expect(copy.$client.prepare("SELECT count(*) n FROM login_code").get()).toEqual({ n: 0 });
     expect(copy.$client.prepare("SELECT count(*) n FROM session").get()).toEqual({ n: 0 });
     expect(copy.$client.prepare("SELECT count(*) n FROM \"verificationToken\"").get()).toEqual({ n: 0 });
     expect(copy.$client.prepare("SELECT count(*) n FROM user").get()).toEqual({ n: 1 });
