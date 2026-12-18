@@ -6,7 +6,7 @@ The work runs as four slices, one per session, in the brief's phase order. Decis
 
 | Slice | Scope | Status |
 |---|---|---|
-| 1 | §4 Email OTP, §5 destination preservation | Status: built |
+| 1 | §4 Email OTP, §5 destination preservation | Status: verified |
 | 2 | §2 Branding, §3 metadata and social previews | Status: planned |
 | 3 | §6 error boundaries, §7 payment mismatch confirmation, §8 ops indicators | Status: planned |
 | 4 | §9 PWA, §10 repo housekeeping, docs, full regression and Docker build | Status: planned |

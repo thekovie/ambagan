@@ -35,6 +35,8 @@ export function LoginForm({ next }: { next?: string }) {
             inputMode="email"
             required
             defaultValue={state.email}
+            // Back from the code step: put focus where the person continues, not on <body>.
+            autoFocus={Boolean(state.email)}
             placeholder="you@example.com"
             aria-invalid={state.error ? true : undefined}
             aria-describedby={state.error ? "email-error" : undefined}

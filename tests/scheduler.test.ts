@@ -309,8 +309,8 @@ describe("reconcile: expired sign-in leftovers", () => {
     ]).run();
 
     db.insert(s.loginCodes).values([
-      { email: "ana@example.com", codeHash: "live", expiresAt: live },
-      { email: "ana@example.com", codeHash: "dead", expiresAt: dead },
+      { email: "ana@example.com", codeHash: "live", expiresAt: live, createdAt: now },
+      { email: "ana@example.com", codeHash: "dead", expiresAt: dead, createdAt: dead },
     ]).run();
 
     const summary = reconcile(db, now);

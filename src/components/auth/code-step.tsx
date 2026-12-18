@@ -93,8 +93,7 @@ export function CodeStep({ email, next, resendIn, onChangeEmail }: { email: stri
             pattern="[0-9]*"
             required
             disabled={busy}
-            placeholder="123456"
-            className="text-center font-mono text-2xl tracking-[0.4em]"
+            className="text-center text-2xl tracking-[0.4em]"
             aria-invalid={state.error ? true : undefined}
             aria-describedby={state.error ? "code-error" : undefined}
           />
@@ -112,7 +111,7 @@ export function CodeStep({ email, next, resendIn, onChangeEmail }: { email: stri
         {secondsLeft > 0 ? (
           <p className="text-muted-foreground">Send a new code in {clock(secondsLeft)}</p>
         ) : (
-          <Button type="button" variant="link" size="sm" disabled={resending} onClick={resend} className="h-auto p-0">
+          <Button type="button" variant="link" size="sm" disabled={resending} onClick={resend} className="px-0">
             {resending ? "Sending…" : "Send a new code"}
           </Button>
         )}
@@ -120,7 +119,7 @@ export function CodeStep({ email, next, resendIn, onChangeEmail }: { email: stri
           {resendNote.error ?? (resendNote.sent ? "A new code is on its way." : null)}
         </p>
         {onChangeEmail ? (
-          <Button type="button" variant="link" size="sm" onClick={onChangeEmail} className="h-auto p-0">
+          <Button type="button" variant="link" size="sm" onClick={onChangeEmail} className="px-0">
             Use a different email
           </Button>
         ) : null}
