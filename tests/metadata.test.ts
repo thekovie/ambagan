@@ -31,6 +31,6 @@ describe("metadata", () => {
 
 describe("proxy matcher", () => {
   const matches = (url: string) => unstable_doesMiddlewareMatch({ config, url });
-  it.each(["/opengraph-image", "/opengraph-image/og", "/apple-icon", "/icon.svg"])("skips %s", (url) => expect(matches(url)).toBe(false));
+  it.each(["/opengraph-image", "/opengraph-image/og", "/apple-icon", "/icon.svg", "/manifest.webmanifest", "/app-icon/192", "/app-icon/maskable"])("skips %s", (url) => expect(matches(url)).toBe(false));
   it.each(["/login", "/invite/x", "/s/x", "/privacy"])("runs on %s", (url) => expect(matches(url)).toBe(true));
 });

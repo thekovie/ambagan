@@ -11,7 +11,7 @@ docker compose up -d --build
 docker compose ps             # wait for "healthy"
 ```
 
-Open the app, enter the `ADMIN_EMAIL` address on the sign-in page, and use the emailed link: that address becomes the first administrator. Then add members under **Members**, set your payment accounts under **Settings**, and press **Send me a test email** under **Emails** to confirm SMTP works.
+Open the app, enter the `ADMIN_EMAIL` address on the sign-in page, and use the emailed 6-digit code: that address becomes the first administrator. Then add members under **Members**, set your payment accounts under **Settings**, and press **Send me a test email** under **Emails** to confirm SMTP works.
 
 ### Environment (`.env`)
 
@@ -94,7 +94,13 @@ docker compose up -d --build   # migrations run automatically at start
 
 The database lives on the `ambagan-data` volume, so rebuilding or recreating the container keeps it (verified: identical data after `docker compose down` and `up`). **`docker compose down -v` deletes the volume.** Take a backup first (**Admin → Settings → Back up now**).
 
+`0005` adds `login_code` (additive: one table, one index). Take a backup before updating, as for any migration. An older image ignores the table.
+
 **Rolling back a version that changed the database.** Migrations only add to the schema and are never undone. An older image started on a newer database can fail (for example, the version before ambag bills cannot generate monthly statements once the bills migration has run, because its duplicate guard targets an index that no longer exists in that form). So rolling back means restoring the backup you took before the update (see [backup-restore.md](backup-restore.md)), then starting the older image. The migration that added ambag bills (`drizzle/0002_*.sql`) is additive only (one new table, a few new columns, and a replaced index), and a test (`tests/migration-0002.test.ts`) proves that data already in the database survives it unchanged.
+
+## Installing to the home screen
+
+The app serves a web manifest and icons (`/manifest.webmanifest`, `/app-icon/*`) without a session: don't put them behind proxy auth. On iOS the installed app has its own storage, so a magic link opened from Mail signs in Safari, not the app: use the code.
 
 ## Troubleshooting
 

@@ -348,7 +348,7 @@ export function BillBuilder({ currentUserId, billId, defaultDueDate, people: ini
         aria-hidden="true"
         hidden={step !== 2}
         className={cn(
-          "sticky bottom-24 z-10 mx-auto w-fit max-w-full rounded-full px-4 py-2 text-sm font-bold shadow-[var(--sh-dock)]",
+          "sticky bottom-[calc(6rem+env(safe-area-inset-bottom))] z-10 mx-auto w-fit max-w-full rounded-full px-4 py-2 text-sm font-bold shadow-[var(--sh-dock)]",
           outcome?.ok ? "bg-st-mint text-st-ink" : "bg-card text-foreground ring-1 ring-border",
         )}
       >
@@ -362,7 +362,7 @@ export function BillBuilder({ currentUserId, billId, defaultDueDate, people: ini
 function StepNav({ onBack, onNext, blocker, sticky = true }: { onBack?: () => void; onNext: () => void; blocker: string | null; sticky?: boolean }) {
   return (
     // Sticks just above the dock, so Next is never lost below a long list.
-    <div className={cn("-mx-2 flex flex-col gap-2 rounded-3xl p-2", sticky && "sticky bottom-24 z-10 bg-card/95 backdrop-blur")}>
+    <div className={cn("-mx-2 flex flex-col gap-2 rounded-3xl p-2", sticky && "sticky bottom-[calc(6rem+env(safe-area-inset-bottom))] z-10 bg-card/95 backdrop-blur")}>
       {blocker ? <p className="px-2 text-sm text-muted-foreground">{blocker}</p> : null}
       <div className="flex items-center gap-3">
         {onBack ? (

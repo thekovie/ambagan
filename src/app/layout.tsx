@@ -18,10 +18,12 @@ export function generateMetadata(): Metadata {
     robots: { index: false, follow: false },
     openGraph: { type: "website", siteName: brand.name, locale: "en_PH", url: "/" },
     twitter: { card: "summary_large_image" },
+    appleWebApp: { capable: true, title: brand.name, statusBarStyle: "default" },
   };
 }
 
 export const viewport: Viewport = {
+  viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#fff4f2" },
     { media: "(prefers-color-scheme: dark)", color: "#1e111b" },

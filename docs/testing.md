@@ -22,7 +22,7 @@ Coverage (`pnpm test:coverage`, over `src/server`, `src/lib` and `src/env.ts`): 
 
 ## End-to-end journey (`e2e/`)
 
-One Playwright test follows the product from the admin's first sign-in to a confirmed payment: the admin signs in with an emailed link, enables a payment method and invites a member; the member accepts the invitation, signs in by email, sees the statement the admin issued, **scans a receipt** (drawn in the browser, read by the real OCR in a worker) and sends the payment; the admin and member are emailed; the admin approves; the member sees it paid and is emailed; the admin's email log shows nothing failed. It also fails if the browser reports any Content-Security-Policy violation.
+One Playwright test follows the product from the admin's first sign-in to a confirmed payment: the admin signs in with the emailed code, enables a payment method and invites a member; the member accepts the invitation, signs in by email, sees the statement the admin issued, **scans a receipt** (drawn in the browser, read by the real OCR in a worker) and sends the payment; the admin and member are emailed; the admin approves; the member sees it paid and is emailed; the admin's email log shows nothing failed. It also fails if the browser reports any Content-Security-Policy violation.
 
 It tests what ships: the production build started the way the Docker image starts it (the standalone server), against a fresh database, with a small local SMTP-over-TLS server (`e2e/smtp-sink.ts`) that captures what nodemailer actually sends. Sign-in and invitation links are read out of those captured emails, so the email path is exercised for real, without a mail provider.
 

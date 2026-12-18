@@ -157,6 +157,8 @@
     scroll-padding-bottom: 9rem;
   }
   body {
+    /* viewport-fit=cover: keep content out from under the notch in landscape (zero in portrait). */
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
     @apply bg-background text-foreground antialiased;
     font-variant-numeric: tabular-nums;
     text-rendering: optimizeLegibility;

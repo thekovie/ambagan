@@ -56,5 +56,5 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Everything except static files, the OCR assets and the image routes (none of which render a layout).
-  matcher: ["/((?!_next/static|_next/image|ocr/|favicon.ico|icon.svg|apple-icon|opengraph-image).*)"],
+  matcher: ["/((?!_next/static|_next/image|ocr/|favicon.ico|icon.svg|apple-icon|opengraph-image|manifest.webmanifest|app-icon/).*)"],
 };
