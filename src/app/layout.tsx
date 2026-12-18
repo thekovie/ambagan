@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { Nunito } from "next/font/google";
+import { getBrand } from "@/lib/brand";
 import "./globals.css";
 
 // One soft rounded family for everything: headings and pesos at semibold, text at medium.
@@ -10,20 +11,21 @@ const nunito = Nunito({
   display: "swap",
 });
 
-const TITLE = "ambagan · split it, settle it";
-const DESCRIPTION = "Friends chipping in together: shared subscriptions and one-off bills, split fairly, with a clear share to pay.";
-
 // Relative image and canonical URLs resolve against APP_URL (not the request: behind a proxy that carries the proxy's host).
-export const metadata: Metadata = {
-  metadataBase: process.env.APP_URL ? new URL(process.env.APP_URL) : undefined,
-  title: { default: TITLE, template: "%s · ambagan" },
-  description: DESCRIPTION,
-  applicationName: "ambagan",
-  // A private app: out of search engines. Link previews (chat apps) still work, they do not follow robots.
-  robots: { index: false, follow: false },
-  openGraph: { type: "website", siteName: "ambagan", title: TITLE, description: DESCRIPTION, locale: "en_PH" },
-  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
-};
+// Pages inherit og/twitter title, description and the file-based og image: they must not set their own openGraph/twitter, which would replace this whole object.
+export function generateMetadata(): Metadata {
+  const brand = getBrand();
+  return {
+    metadataBase: process.env.APP_URL ? new URL(process.env.APP_URL) : undefined,
+    title: { default: brand.siteTitle, template: "%s · ambagan" },
+    description: brand.description,
+    applicationName: brand.name,
+    // A private app: out of search engines. Link previews (chat apps) still work, they do not follow robots.
+    robots: { index: false, follow: false },
+    openGraph: { type: "website", siteName: brand.name, locale: "en_PH", url: "/" },
+    twitter: { card: "summary_large_image" },
+  };
+}
 
 export const viewport: Viewport = {
   themeColor: [

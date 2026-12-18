@@ -308,9 +308,15 @@ describe("reconcile: expired sign-in leftovers", () => {
       { identifier: "nobody@example.com", token: "dead-link", expires: dead },
     ]).run();
 
+    db.insert(s.loginCodes).values([
+      { email: "ana@example.com", codeHash: "live", expiresAt: live, createdAt: now },
+      { email: "ana@example.com", codeHash: "dead", expiresAt: dead, createdAt: dead },
+    ]).run();
+
     const summary = reconcile(db, now);
 
-    expect(summary.prunedAuth).toBe(2);
+    expect(summary.prunedAuth).toBe(3);
+    expect(db.select().from(s.loginCodes).all().map((r) => r.codeHash)).toEqual(["live"]);
     expect(db.select().from(s.sessions).all().map((r) => r.sessionToken)).toEqual(["live-session"]);
     expect(db.select().from(s.verificationTokens).all().map((r) => r.token)).toEqual(["live-link"]);
   });

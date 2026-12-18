@@ -21,6 +21,7 @@ SQLite (via `better-sqlite3`) with Drizzle ORM, one file on the `/data` volume. 
 - `account`: Auth.js provider links (unused for email sign-in, present for the adapter).
 - `session`: database sessions. `sessionToken` is the cookie value. **Not included in backups.**
 - `verificationToken`: pending sign-in links (hashed by Auth.js). **Not included in backups.**
+- `login_code`: emailed 6-digit sign-in codes. Only an HMAC (key derived from `AUTH_SECRET`) is stored, plus `attempts`, `expires_at`, `consumed_at` and `invalidated_at` (replaced codes are marked, not removed, so failed tries still add up per address). Rows exist for unknown addresses too. Pruned daily after expiry. **Not included in backups.**
 - `invitation`: `token_hash` (only the hash is stored; the raw token lives in the emailed link), `expires_at`, `accepted_at`, `invited_by`.
 
 **Billing**

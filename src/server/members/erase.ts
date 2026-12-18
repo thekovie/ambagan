@@ -3,7 +3,7 @@ import { erasedEmail, isErasedEmail } from "@/lib/guest";
 import { recordAudit } from "@/server/audit";
 import { isActiveAdmin } from "@/server/bills/create";
 import type { Db } from "@/server/db/client";
-import { accounts, auditLogs, emailLogs, invitations, payments, sessions, users, verificationTokens } from "@/server/db/schema";
+import { accounts, auditLogs, emailLogs, invitations, loginCodes, payments, sessions, users, verificationTokens } from "@/server/db/schema";
 
 const asDb = (tx: unknown) => tx as Db;
 
@@ -34,6 +34,7 @@ export function erasePersonalData(db: Db, input: { userId: string; actorId: stri
     const placeholder = erasedEmail(person.id);
     // Sign-in leftovers: a pending link for the old address, any session, any invitation, any linked account.
     t.delete(verificationTokens).where(eq(verificationTokens.identifier, person.email)).run();
+    t.delete(loginCodes).where(eq(loginCodes.email, person.email)).run();
     t.delete(sessions).where(eq(sessions.userId, person.id)).run();
     t.delete(invitations).where(eq(invitations.userId, person.id)).run();
     t.delete(accounts).where(eq(accounts.userId, person.id)).run();

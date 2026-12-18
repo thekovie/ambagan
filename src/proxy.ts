@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp } from "@/lib/csp";
+import { SIGNED_IN_PREFIXES } from "@/lib/signed-in-prefixes";
+import { safeNext } from "@/server/auth/safe-next";
 
 // Auth.js session cookie names (plain over http, __Secure- prefixed over https).
 const SESSION_COOKIES = ["authjs.session-token", "__Secure-authjs.session-token"];
-const SIGNED_IN_PREFIXES = ["/dashboard", "/statements", "/payments", "/pay", "/settings", "/admin", "/guide"];
 
 function nonce(): string {
   return Buffer.from(crypto.randomUUID()).toString("base64");
@@ -35,12 +36,17 @@ export function proxy(request: NextRequest) {
 
   if (needsSession && !SESSION_COOKIES.some((name) => request.cookies.has(name))) {
     // Built from APP_URL, not the request: behind a proxy the request carries the proxy's Host and scheme.
-    const redirect = NextResponse.redirect(new URL("/login", process.env.APP_URL ?? request.url));
+    const next = safeNext(request.nextUrl.pathname + request.nextUrl.search);
+    const login = new URL("/login", process.env.APP_URL ?? request.url);
+    if (next) login.searchParams.set("next", next);
+    const redirect = NextResponse.redirect(login);
     redirect.headers.set("Content-Security-Policy", csp);
     return redirect;
   }
 
   const headers = new Headers(request.headers);
+  // Always ours, never the client's: requireUser reads it to send a stale session back here after sign-in.
+  headers.set("x-next-path", request.nextUrl.pathname + request.nextUrl.search);
   headers.set("Content-Security-Policy", csp);
   headers.set("x-nonce", scriptNonce); // read by the root layout for its inline theme script
   const response = NextResponse.next({ request: { headers } });
@@ -49,6 +55,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Everything except static files and the OCR assets (which never render a layout).
-  matcher: ["/((?!_next/static|_next/image|ocr/|favicon.ico).*)"],
+  // Everything except static files, the OCR assets and the image routes (none of which render a layout).
+  matcher: ["/((?!_next/static|_next/image|ocr/|favicon.ico|icon.svg|apple-icon|opengraph-image).*)"],
 };

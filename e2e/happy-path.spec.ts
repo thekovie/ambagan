@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { makeStatementLate, startBillingThisMonth } from "./db";
-import { linkIn, waitForMail } from "./mail";
+import { endResendCooldown, makeStatementLate, startBillingThisMonth } from "./db";
+import { codeIn, linkIn, matchingMails, waitForMail } from "./mail";
 
 const BASE_URL = "http://localhost:3100";
 const ADMIN = "admin@e2e.test";
@@ -15,14 +15,24 @@ async function newPage(browser: Browser, violations: string[]): Promise<Page> {
   return page;
 }
 
-/** Signs in the way a person does: ask for a link, read it from the email, open it. */
-async function signIn(page: Page, email: string): Promise<void> {
-  await page.goto("/login");
+const SIGN_IN_MAIL = /sign-in code/i;
+
+/** Asks for a sign-in code on `loginPath` and returns the email that carried it (a fresh one, not an earlier one). */
+async function requestCode(page: Page, email: string, loginPath = "/login") {
+  endResendCooldown(email);
+  const seen = matchingMails(email, SIGN_IN_MAIL).length;
+  await page.goto(loginPath);
   await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Email me a link" }).click();
+  await page.getByRole("button", { name: "Email me a code" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
-  const mail = await waitForMail(email, /sign-in link/i);
-  await page.goto(linkIn(mail, `${BASE_URL}/api/auth/callback/`));
+  return waitForMail(email, SIGN_IN_MAIL, 20_000, seen);
+}
+
+/** Signs in the way a person does: ask for a code, read it from the email, type it in. */
+async function signIn(page: Page, email: string, loginPath = "/login"): Promise<void> {
+  const mail = await requestCode(page, email, loginPath);
+  await page.getByLabel("Code").fill(codeIn(mail));
+  await expect(page).not.toHaveURL(/\/login/);
 }
 
 /** A receipt drawn in the browser (nothing is read from disk): synthetic, with a current Manila date. */
@@ -88,8 +98,9 @@ test("a member is invited, pays with a scanned receipt, and the admin verifies i
   const violations: string[] = [];
   const admin = await newPage(browser, violations);
   const member = await newPage(browser, violations);
+  let statementPath = "";
 
-  await test.step("the admin signs in with an emailed link", async () => {
+  await test.step("the admin signs in with an emailed code", async () => {
     await signIn(admin, ADMIN);
     await admin.goto("/admin/dashboard");
     await expect(admin.getByRole("heading", { level: 1 })).toBeVisible();
@@ -127,9 +138,11 @@ test("a member is invited, pays with a scanned receipt, and the admin verifies i
     const invitation = await waitForMail(MEMBER, /invited/i);
     await member.goto(linkIn(invitation, `${BASE_URL}/invite/`));
     await expect(member.getByRole("heading", { name: "Hi Ana, you're in" })).toBeVisible();
-    await member.getByRole("button", { name: "Accept and email me a link" }).click();
-    const signInMail = await waitForMail(MEMBER, /sign-in link/i);
-    await member.goto(linkIn(signInMail, `${BASE_URL}/api/auth/callback/`));
+    await member.getByRole("button", { name: "Accept and email me a code" }).click();
+    await expect(member.getByRole("heading", { name: "Check your email" })).toBeVisible();
+    const signInMail = await waitForMail(MEMBER, SIGN_IN_MAIL);
+    await member.getByLabel("Code").fill(codeIn(signInMail));
+    await expect(member).not.toHaveURL(/\/(login|invite)/);
     await expect(member.getByRole("heading", { name: "Hi, Ana" })).toBeVisible();
   });
 
@@ -514,9 +527,33 @@ test("a member is invited, pays with a scanned receipt, and the admin verifies i
   });
 
   await test.step("signing out from the account menu ends the session", async () => {
+    await member.goto("/statements");
+    statementPath = (await member.locator('a[href^="/statements/"]').first().getAttribute("href")) ?? "";
+    expect(statementPath).toMatch(/^\/statements\/.+/);
     await member.getByRole("button", { name: "Account menu" }).click();
     await member.getByRole("menuitem", { name: "Sign out" }).click();
     await expect(member).toHaveURL(/\/login/);
+  });
+
+  await test.step("a signed-out visit to a statement returns there after signing in, and a wrong code is refused", async () => {
+    const destination = statementPath;
+    await member.goto(destination);
+    await expect(member).toHaveURL(/\/login\?next=/);
+    const mail = await requestCode(member, MEMBER, member.url());
+    const right = codeIn(mail);
+    await member.getByLabel("Code").fill(right === "000000" ? "111111" : "000000");
+    await expect(member.getByText(/That code didn.t work/)).toBeVisible();
+    await member.getByLabel("Code").fill(right);
+    await expect(member).toHaveURL(new RegExp(`${destination}$`));
+    await expect(member.getByRole("heading", { level: 1 })).toBeVisible();
+  });
+
+  await test.step("the link in the same email still signs in, and a hostile destination lands on the role home", async () => {
+    const stranger = await newPage(browser, violations);
+    const mail = await requestCode(stranger, ADMIN, "/login?next=//evil.example/x");
+    await stranger.goto(linkIn(mail, `${BASE_URL}/api/auth/callback/`));
+    await expect(stranger).toHaveURL(/\/admin\/dashboard$/);
+    await stranger.context().close();
   });
 
   expect(violations, "the CSP blocked something").toEqual([]);
