@@ -6,7 +6,7 @@ The work runs as four slices, one per session, in the brief's phase order. Decis
 
 | Slice | Scope | Status |
 |---|---|---|
-| 1 | §4 Email OTP, §5 destination preservation | Status: planned |
+| 1 | §4 Email OTP, §5 destination preservation | Status: built |
 | 2 | §2 Branding, §3 metadata and social previews | Status: planned |
 | 3 | §6 error boundaries, §7 payment mismatch confirmation, §8 ops indicators | Status: planned |
 | 4 | §9 PWA, §10 repo housekeeping, docs, full regression and Docker build | Status: planned |
@@ -15,29 +15,29 @@ The work runs as four slices, one per session, in the brief's phase order. Decis
 
 | # | User's words (brief) | Planned change | Slice | Status |
 |---|---|---|---|---|
-| A1 | "six-digit email verification code as the primary authentication method" | New `login_code` table + verify action; Auth.js still creates the session (Approach §1) | 1 | planned |
-| A2 | "cryptographically secure six-digit numeric codes" | `crypto.randomInt(0, 1_000_000)` padded to 6 | 1 | planned |
-| A3 | "10-minute expiration period" | `expires_at = now + 10m` | 1 | planned |
-| A4 | "maximum of five verification attempts per code" | Atomic `attempts < 5` increment-then-compare | 1 | planned |
-| A5 | "60-second resend cooldown" | DB check on latest `created_at` per email, same reply for unknown emails; email limiter 1/2min → 1/60s | 1 | planned |
-| A6 | "server-side rate limiting by email and IP address" | Existing IP limiter on request + new IP limiter on verify; DB-backed per-email failed-attempt cap | 1 | planned |
-| A7 | "secure, keyed verification storage rather than plaintext codes" | HMAC-SHA256 with an HKDF key from `AUTH_SECRET` (pattern in `src/server/share/token.ts`) | 1 | planned |
-| A8 | "Invalidate codes after successful verification" | Conditional `consumed_at` update | 1 | planned |
-| A9 | "Invalidate previous codes when a new code is issued" | Same transaction as the insert | 1 | planned |
-| A10 | "account enumeration, replay attacks, brute-force attempts, and concurrent verification attempts" | Same reply/work for unknown emails; single-use; caps; synchronous SQLite transaction | 1 | planned |
-| A11 | "resend requests cannot circumvent overall verification attempt limits" | Per-email failed-attempt sum across codes in a 15-minute window, in the DB | 1 | planned |
-| A12 | "Maintain existing account activation and invitation requirements" / "Preserve existing admin and member permissions" | `checkSignIn` gates issue; Auth.js `signIn` callback re-checks at session creation | 1 | planned |
-| A13 | "Never expose verification codes in application logs or administrative email logs" | Code only in mail body; `recordDirectEmail` logs subject only; no `console.*` of mail text outside the dev-without-SMTP print | 1 | planned |
-| A14 | UX list: "one-time-code", paste, leading zeroes, autofocus, resend countdown, wrong/expired feedback, change email, loading, no double submit, a11y, in-app browsers | Single text input (`inputMode="numeric"`, `autocomplete="one-time-code"`, `maxLength=6`), auto-submit on 6 digits, countdown, "Use a different email" (M1) | 1 | planned |
-| A15 | "branded OTP email using existing email templates" | `loginEmail` via `renderEmail`: code as the hero, link below as fallback | 1 | planned |
-| A16 | "Existing magic links may remain available as a fallback" | Same email carries the link; link keeps its 30-minute life (`config.ts:15`); email says "code expires in 10 minutes, the link works for 30" | 1 | planned |
-| A16b | "Preserve existing user accounts and sessions where technically feasible" | Additive migration only; `user`/`session` untouched; existing cookies keep working | 1 | planned |
-| A17 | "Review how invitation acceptance integrates" | Shared client `CodeStep`; invite page gets a client wrapper; `acceptInvite` returns `{step:"code", email}` (email fixed); button "Accept and email me a code" | 1 | planned |
-| A18 | "Preserve the original internal destination throughout authentication" | `?next=` from proxy and `requireUser/requireAdmin`; hidden field through both steps; passed as Auth.js `callbackUrl` | 1 | planned |
-| A19 | "Validate redirect destinations server-side" / "Prevent open-redirect" | `safeNext()` allowlist + custom Auth.js `redirect` callback that only allows same-origin relative paths | 1 | planned |
-| A20 | "Enforce existing authorization and statement ownership checks" | No change: destinations still run `requireUser`/`getStatementForUser` | 1 | planned |
-| A21 | "Default to the appropriate role-based dashboard" / "Maintain the existing role-based landing" | No `next` → `/` → `src/app/page.tsx` role ternary | 1 | planned |
-| A22 | "Handle expired sessions consistently" | Stale cookie hits `requireUser` → `/login?next=` via `x-next-path` header set in proxy | 1 | planned |
+| A1 | "six-digit email verification code as the primary authentication method" | New `login_code` table + verify action; Auth.js still creates the session (Approach §1) | 1 | done |
+| A2 | "cryptographically secure six-digit numeric codes" | `crypto.randomInt(0, 1_000_000)` padded to 6 | 1 | done |
+| A3 | "10-minute expiration period" | `expires_at = now + 10m` | 1 | done |
+| A4 | "maximum of five verification attempts per code" | Atomic `attempts < 5` increment-then-compare | 1 | done |
+| A5 | "60-second resend cooldown" | DB check on latest `created_at` per email, same reply for unknown emails; email limiter 1/2min → 1/60s | 1 | done |
+| A6 | "server-side rate limiting by email and IP address" | Existing IP limiter on request + new IP limiter on verify; DB-backed per-email failed-attempt cap | 1 | done |
+| A7 | "secure, keyed verification storage rather than plaintext codes" | HMAC-SHA256 with an HKDF key from `AUTH_SECRET` (pattern in `src/server/share/token.ts`) | 1 | done |
+| A8 | "Invalidate codes after successful verification" | Conditional `consumed_at` update | 1 | done |
+| A9 | "Invalidate previous codes when a new code is issued" | Same transaction as the insert | 1 | done |
+| A10 | "account enumeration, replay attacks, brute-force attempts, and concurrent verification attempts" | Same reply/work for unknown emails; single-use; caps; synchronous SQLite transaction | 1 | done |
+| A11 | "resend requests cannot circumvent overall verification attempt limits" | Per-email failed-attempt sum across codes in a 15-minute window, in the DB | 1 | done |
+| A12 | "Maintain existing account activation and invitation requirements" / "Preserve existing admin and member permissions" | `checkSignIn` gates issue; Auth.js `signIn` callback re-checks at session creation | 1 | done |
+| A13 | "Never expose verification codes in application logs or administrative email logs" | Code only in mail body; `recordDirectEmail` logs subject only; no `console.*` of mail text outside the dev-without-SMTP print | 1 | done |
+| A14 | UX list: "one-time-code", paste, leading zeroes, autofocus, resend countdown, wrong/expired feedback, change email, loading, no double submit, a11y, in-app browsers | Single text input (`inputMode="numeric"`, `autocomplete="one-time-code"`, `maxLength=6`), auto-submit on 6 digits, countdown, "Use a different email" (M1) | 1 | done |
+| A15 | "branded OTP email using existing email templates" | `loginEmail` via `renderEmail`: code as the hero, link below as fallback | 1 | done |
+| A16 | "Existing magic links may remain available as a fallback" | Same email carries the link; link keeps its 30-minute life (`config.ts:15`); email says "code expires in 10 minutes, the link works for 30" | 1 | done |
+| A16b | "Preserve existing user accounts and sessions where technically feasible" | Additive migration only; `user`/`session` untouched; existing cookies keep working | 1 | done |
+| A17 | "Review how invitation acceptance integrates" | Shared client `CodeStep`; invite page gets a client wrapper; `acceptInvite` returns `{step:"code", email}` (email fixed); button "Accept and email me a code" | 1 | done |
+| A18 | "Preserve the original internal destination throughout authentication" | `?next=` from proxy and `requireUser/requireAdmin`; hidden field through both steps; passed as Auth.js `callbackUrl` | 1 | done |
+| A19 | "Validate redirect destinations server-side" / "Prevent open-redirect" | `safeNext()` allowlist + custom Auth.js `redirect` callback that only allows same-origin relative paths | 1 | done |
+| A20 | "Enforce existing authorization and statement ownership checks" | No change: destinations still run `requireUser`/`getStatementForUser` | 1 | done |
+| A21 | "Default to the appropriate role-based dashboard" / "Maintain the existing role-based landing" | No `next` → `/` → `src/app/page.tsx` role ternary | 1 | done |
+| A22 | "Handle expired sessions consistently" | Stale cookie hits `requireUser` → `/login?next=` via `x-next-path` header set in proxy | 1 | done |
 | B1 | Branding strings (display name, tagline, site title, sign-in description, disclaimer) | `src/lib/brand.ts` built from env; applied to auth frame, login, invite, metadata, OG image, emails | 2 | planned |
 | B2 | "Make deployment-specific branding configurable" | `INSTANCE_OWNER` env (optional, generic when unset) | 2 | planned |
 | B3 | "Do not imply that the open-source project itself cannot be independently self-hosted" | Disclaimer says "This instance"; README separates project vs hosted instance | 2/4 | planned |
