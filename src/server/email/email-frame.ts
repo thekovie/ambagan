@@ -4,6 +4,7 @@
  * hex colours; the fancier touches (rounded corners, the offset shadow) simply fall back to square in the few clients
  * that ignore them. Every value is escaped here, so callers pass plain text.
  */
+import { getBrand } from "@/lib/brand";
 
 /** The coin is attached to the message under this Content-ID (see transport.ts) and shown with `src="cid:..."`. */
 export const LOGO_CID = "ambagan-logo";
@@ -95,7 +96,7 @@ export function renderEmail(parts: EmailParts): { html: string; text: string } {
 <tr><td style="padding:24px 28px 22px">${greeting}${paragraphs}${hero}${parts.facts?.length ? factRows(parts.facts) : ""}${cta}</td></tr>
 </table></td></tr>
 <tr><td align="center" style="padding:22px 12px 0"><div>${dots()}</div>
-<p style="margin:10px 0 4px;font-size:14px;font-weight:800;color:${INK}">Split it, settle it.</p>
+<p style="margin:10px 0 4px;font-size:14px;font-weight:800;color:${INK}">${esc(getBrand().tagline)}</p>
 <p style="margin:0;font-size:12px;line-height:1.5;color:${MUTED}">${esc(parts.footnote)}</p></td></tr>
 </table></td></tr></table></body></html>`;
 
@@ -107,7 +108,7 @@ export function renderEmail(parts: EmailParts): { html: string; text: string } {
     parts.facts?.length ? parts.facts.map(([label, value]) => `${label}: ${value}`).join("\n") : undefined,
     parts.cta ? `${parts.cta.label}: ${parts.cta.url}` : undefined,
     parts.footnote,
-    "ambagan: Split it, settle it.",
+    `ambagan: ${getBrand().tagline}`,
   ]
     .filter((block): block is string => Boolean(block))
     .join("\n\n");

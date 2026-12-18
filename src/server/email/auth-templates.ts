@@ -1,3 +1,4 @@
+import { getBrand } from "@/lib/brand";
 import { renderEmail } from "./email-frame";
 
 export interface MailContent {
@@ -30,7 +31,7 @@ export function invitationEmail({ name, url, invitedBy }: { name: string | null;
     badge: "💌 You're invited",
     heading: "You're on the list",
     greeting: `Hi ${name?.trim() || "there"},`,
-    paragraphs: [`${inviter ? `${inviter} invited you to` : "You've been invited to"} ambagan, where the group tracks and settles shared subscriptions and bills.`],
+    paragraphs: [`${inviter ? `${inviter} invited you to` : "You've been invited to"} ambagan, where the group tracks and settles shared subscriptions and bills.`, getBrand().disclaimer],
     cta: { label: "Accept invitation", url },
     footnote: "This invitation link expires in 7 days. Not expecting it? You can ignore this email.",
   });

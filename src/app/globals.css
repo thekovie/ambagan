@@ -149,6 +149,7 @@
   html {
     @apply font-sans;
     -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
     scrollbar-color: var(--input) transparent;
     scrollbar-width: thin;
     /* A focused field is never hidden behind the sticky top bar or the floating dock. */
@@ -424,9 +425,11 @@
     background-color 0.2s,
     color 0.2s;
 }
-.dock-item:hover {
-  background: var(--secondary);
-  color: var(--foreground);
+@media (hover: hover) {
+  .dock-item:hover {
+    background: var(--secondary);
+    color: var(--foreground);
+  }
 }
 .dock-item[aria-current="page"],
 .dock-item[data-open],
