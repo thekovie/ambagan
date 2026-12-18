@@ -6,7 +6,7 @@ The work runs as four slices, one per session, in the brief's phase order. Decis
 
 | Slice | Scope | Status |
 |---|---|---|
-| 1 | §4 Email OTP, §5 destination preservation | Status: verified |
+| 1 | §4 Email OTP, §5 destination preservation | Status: landed (PR pending) |
 | 2 | §2 Branding, §3 metadata and social previews | Status: planned |
 | 3 | §6 error boundaries, §7 payment mismatch confirmation, §8 ops indicators | Status: planned |
 | 4 | §9 PWA, §10 repo housekeeping, docs, full regression and Docker build | Status: planned |
@@ -173,7 +173,7 @@ Settled 2026-12-18 (user answers via AskUserQuestion unless marked "fact").
 - **D5 Owner identity**: optional `INSTANCE_OWNER`. Unset → generic copy ("A private ambagan instance for friends and invited members"); production sets `INSTANCE_OWNER=Kovie`.
 - **D6 Disclaimer wording**: neutral: "This instance of ambagan is privately managed by {owner} for friends and invited members. Public registration and the creation of independent groups are not available." (departs from the brief's "for his friends", approved).
 - **D7 Mobile scope**: responsive + native feel: add `-webkit-tap-highlight-color: transparent`, gate `.dock-item:hover` (`globals.css:427-430`) in `@media (hover: hover)`, `viewportFit: "cover"` (slice 4, with PWA).
-- **D8 PR shape**: one PR per slice into `main`, each merged only on the user's approval (no auto-merge).
+- **D8 PR shape**: one PR per slice into `main`, squash-merged. Updated at slice 1 land (user, 2026-12-18): auto-merge is armed, so a PR merges once CI is green.
 - **D9 Production URL**: user gives it at slice 4.
 - **D10 Next.js security upgrade** (dev server warns 16.4.2 is vulnerable): separate branch + PR before slice 1, out of this brief's scope, merged on approval.
 
