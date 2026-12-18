@@ -1,6 +1,8 @@
 "use client";
 
 import { ScanLine, Send, TriangleAlert } from "lucide-react";
+import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
 import { useActionState, useId, useState } from "react";
 import { ReceiptScanner } from "@/components/receipt-scanner";
 import { Button } from "@/components/ui/button";
@@ -32,6 +34,8 @@ interface PaymentFormProps {
   methods: MethodOption[];
   /** "YYYY-MM-DDTHH:mm" in Manila time. */
   defaultDate: string;
+  /** Where to look to see whether a report that threw actually went through: the member's History, or a reload on the private link. */
+  uncertain: "history" | "reload";
 }
 
 const APPS = ["GCash", "Maya", "MariBank", "GoTyme", "BPI", "BDO", "UnionBank", "Landbank", "Other"];
@@ -54,8 +58,23 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   ) : null;
 }
 
-export function PaymentForm({ action: submit, statementId, currency, outstandingMinor, methods, defaultDate }: PaymentFormProps) {
-  const [state, action, pending] = useActionState<PaymentFormState, FormData>(submit, {});
+const CHECK_LINE = {
+  history: "Check History before sending again.",
+  reload: "Reload this page to see whether it went through before sending again.",
+} as const;
+
+export function PaymentForm({ action: submit, statementId, currency, outstandingMinor, methods, defaultDate, uncertain }: PaymentFormProps) {
+  // A thrown action would unmount the form into the error boundary and lose every field, and the payment may have been
+  // saved: keep the form and say the outcome is unknown. A redirect() (the success path) must still navigate.
+  const guarded: PaymentFormAction = async (prev, formData) => {
+    try {
+      return await submit(prev, formData);
+    } catch (e) {
+      unstable_rethrow(e);
+      return { error: `We couldn't confirm your payment was sent. Your details are still here. ${CHECK_LINE[uncertain]}`, ...(uncertain === "history" ? { showHistoryLink: true as const } : {}) };
+    }
+  };
+  const [state, action, pending] = useActionState<PaymentFormState, FormData>(guarded, {});
   const formRef = useFocusFirstError(state);
   const uid = useId();
   const id = (field: string) => `${uid}-${field}`;
@@ -244,6 +263,14 @@ export function PaymentForm({ action: submit, statementId, currency, outstanding
       {state.error ? (
         <p role="alert" className="text-sm font-semibold text-destructive">
           {state.error}
+          {state.showHistoryLink ? (
+            <>
+              {" "}
+              <Link href="/payments" className="underline underline-offset-4">
+                Open History
+              </Link>
+            </>
+          ) : null}
         </p>
       ) : null}
 

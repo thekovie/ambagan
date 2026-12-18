@@ -34,7 +34,8 @@ The container **refuses to start** (exit code 1, reason in `docker compose logs`
 - Binds the port to `127.0.0.1:3000` only: put a TLS reverse proxy in front (below). Do not expose port 3000 to the internet directly.
 - Runs as a non-root user with a read-only root filesystem (`/data` and `/tmp` are the only writable places), all capabilities dropped and `no-new-privileges`.
 - `init: true` and a 20 s stop grace period: `docker compose stop` sends SIGTERM, Next finishes in-flight requests, and the app folds the SQLite write-ahead log into the database file on exit.
-- Health check: `GET /api/health` returns `{"status":"ok","database":"ok"}` (HTTP 200) when the database answers and has its schema, and 503 otherwise. It is unauthenticated and deliberately says nothing more. `docker compose ps` shows the result.
+- Health check: `GET /api/health` returns `{"status":"ok","database":"ok"}` (HTTP 200) when the database answers and has its schema, and 503 otherwise. It is unauthenticated and deliberately says nothing more, so it stays database-only: it never reports job or email status. `docker compose ps` shows the result.
+- Job and email health: the admin **Overview** page has a **System health** card (shown once setup is done) for the daily billing run, the daily backup and the email queue. A row turns to Overdue when no run has succeeded by 09:00 Manila time (or emails have waited 15 minutes past their time), and to Failing when the latest run failed or sent emails failed since the last one went out. Each row links to the page that fixes it. Failures are also logged: `docker compose logs app` shows `Job … failed` with a stack and `[request-error]` lines carrying the reference (digest) shown on an error page.
 - Limits: 512 MiB memory (idle use is about a tenth of that), no extra swap, 256 processes, a 64 MB `noexec` `/tmp`.
 - `.env` holds secrets and is visible via `docker inspect`: `chmod 600 .env` and keep it out of backups you share.
 

@@ -1,15 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
-import { Nunito } from "next/font/google";
 import { getBrand } from "@/lib/brand";
+import { nunito } from "./fonts";
 import "./globals.css";
 
-// One soft rounded family for everything: headings and pesos at semibold, text at medium.
-const nunito = Nunito({
-  variable: "--font-nunito",
-  subsets: ["latin"],
-  display: "swap",
-});
 
 // Relative image and canonical URLs resolve against APP_URL (not the request: behind a proxy that carries the proxy's host).
 // Pages inherit og/twitter title, description and the file-based og image: they must not set their own openGraph/twitter, which would replace this whole object.

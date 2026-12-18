@@ -3,6 +3,7 @@ import { alias } from "drizzle-orm/sqlite-core";
 import type { PaymentStatus } from "@/lib/enums";
 import { displayEmail } from "@/lib/guest";
 import { cleanFreeText } from "@/lib/names";
+import { describeMismatch } from "@/lib/payment-mismatch";
 import { recordAudit } from "@/server/audit";
 import { notifyPaymentDecided } from "@/server/email/notify";
 import type { Db } from "@/server/db/client";
@@ -56,6 +57,7 @@ export function approvePayment(
     if (!statement || statement.status !== "UNDER_VERIFICATION") return { ok: false, error: "NOT_PENDING" };
 
     const mismatch = payment.amountMinor !== statement.outstandingMinor;
+    const difference = mismatch ? describeMismatch(statement.outstandingMinor, payment.amountMinor, statement.currency) : null;
     const note = (args.adjustmentNote ? cleanFreeText(args.adjustmentNote) : "") || null;
     if (mismatch && !note) {
       return {
@@ -93,6 +95,8 @@ export function approvePayment(
         amountMinor: payment.amountMinor,
         expectedMinor: statement.outstandingMinor,
         adjustment: mismatch ? note : null,
+        differenceMinor: difference?.differenceMinor ?? 0,
+        kind: difference?.kind ?? null,
       },
     });
     notifyPaymentDecided(t, { type: "PAYMENT_APPROVED", payment: approved, statement, now });

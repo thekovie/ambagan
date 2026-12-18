@@ -7,8 +7,8 @@ The work runs as four slices, one per session, in the brief's phase order. Decis
 | Slice | Scope | Status |
 |---|---|---|
 | 1 | §4 Email OTP, §5 destination preservation | Status: landed (PR #68) |
-| 2 | §2 Branding, §3 metadata and social previews | Status: landed (PR pending) |
-| 3 | §6 error boundaries, §7 payment mismatch confirmation, §8 ops indicators | Status: planned |
+| 2 | §2 Branding, §3 metadata and social previews | Status: landed (PR #69) |
+| 3 | §6 error boundaries, §7 payment mismatch confirmation, §8 ops indicators | Status: landed (PR pending) |
 | 4 | §9 PWA, §10 repo housekeeping, docs, full regression and Docker build | Status: planned |
 
 ## Ask ledger
@@ -53,14 +53,14 @@ The work runs as four slices, one per session, in the brief's phase order. Decis
 | B5 | "Positioning: Private shared expense and payment management" | `brand.positioning`, shown as the OG image chip | 2 | done |
 | C8 | "Never expose personal or financial information in private-link previews" | Generic copy on `/s` and `/invite`; test asserts no name/amount in their metadata | 2 | done |
 | C9 | "Verify link previews on Messenger, Discord, Telegram, and iMessage" | Needs a public deploy: user step (You need to do) | 2 | planned |
-| E1 | "`error.tsx` and `global-error.tsx`" with retry and dashboard actions, no stack traces | Root `error.tsx` + `global-error.tsx`, plus `(member)` and `admin` segment boundaries keeping the shell (M4); show `digest` only | 3 | planned |
-| E2 | "Log unexpected failures server-side" | `onRequestError` in `src/instrumentation.ts` | 3 | planned |
-| E3 | "uncertain payment submission outcomes without encouraging duplicate submissions" / "Preserve form data" | `PaymentForm` catches a thrown action, keeps fields, says "check Payments before sending again"; `NOT_PAYABLE` copy says it may already be in | 3 | planned |
-| P1 | Expected, reported, difference; waive vs overpayment; "fully settled"; reason; deliberate confirm; audit | Summary block in `ReviewActions` (M2), consequence in the armed label, audit adds `differenceMinor` + `kind` | 3 | planned |
-| O1 | "last successful scheduled billing run" / "last successful backup" | `lastSuccessfulRun(db, job)`; shown on a dashboard health card and in the two panels | 3 | planned |
-| O2 | "Highlight failed or overdue email deliveries" | Failed (7 days) + stuck (PENDING > 15 min past `nextAttemptAt`) counts, linked to the filtered notifications page | 3 | planned |
-| O3 | "Make existing administrative health indicators more actionable" | Each health row links to its fix page (M5) | 3 | planned |
-| O4 | "Review backup retention and off-server backup guidance" / "Review health monitoring" / public health endpoint | Docs review; `/api/health` stays `{status, database}` | 3/4 | planned |
+| E1 | "`error.tsx` and `global-error.tsx`" with retry and dashboard actions, no stack traces | Root `error.tsx` + `global-error.tsx`, plus `(member)` and `admin` segment boundaries keeping the shell (M4); show `digest` only | 3 | done |
+| E2 | "Log unexpected failures server-side" | `onRequestError` in `src/instrumentation.ts` | 3 | done |
+| E3 | "uncertain payment submission outcomes without encouraging duplicate submissions" / "Preserve form data" | `PaymentForm` catches a thrown action, keeps fields, says "check History before sending again" (S3-1); `NOT_PAYABLE` copy gains "If you just sent a payment, check History" | 3 | done |
+| P1 | Expected, reported, difference; waive vs overpayment; "fully settled"; reason; deliberate confirm; audit | Summary block in `ReviewActions` (M2), consequence in the armed label, audit adds `differenceMinor` + `kind` | 3 | done |
+| O1 | "last successful scheduled billing run" / "last successful backup" | `lastSuccessfulRun(db, job)`; shown on a dashboard health card and in the two panels | 3 | done |
+| O2 | "Highlight failed or overdue email deliveries" | Failed (7 days) + stuck (PENDING > 15 min past `nextAttemptAt`) counts, linked to the filtered notifications page | 3 | done |
+| O3 | "Make existing administrative health indicators more actionable" | Each health row links to its fix page (M5) | 3 | done |
+| O4 | "Review backup retention and off-server backup guidance" / "Review health monitoring" / public health endpoint | Docs review; `/api/health` stays `{status, database}` | 3/4 | done |
 | W1 | Manifest, 192/512, maskable, standalone, name/description/theme | `src/app/manifest.ts` + icon routes from the coin mark | 4 | planned |
 | W2 | "Do not cache authenticated pages" | No service worker | 4 | planned |
 | W3 | "Verify the home-screen experience on iOS and Android" | User step on real devices | 4 | planned |
@@ -276,7 +276,7 @@ Status shown by icon + word, never colour alone (DESIGN.md).
 
 ## You need to do
 
-- [ ] Approve and merge the Next.js security-upgrade PR (D10) before slice 1.
+- [x] Approve and merge the Next.js security-upgrade PR (D10): merged as #67.
 - [ ] After slice 1 deploys: migration `0005` runs automatically on start (`src/server/db/client.ts`); take a backup first.
 - [ ] Set `INSTANCE_OWNER=Kovie` in production env (slice 2).
 - [ ] Check link previews on Messenger, Discord, Telegram, iMessage after slice 2 deploys.
@@ -289,7 +289,7 @@ Status shown by icon + word, never colour alone (DESIGN.md).
 
 ## Slice 2 — Branding, metadata and social previews
 
-Status: landed (PR pending)
+Status: landed (PR #69)
 
 Branch `feat/branding-metadata` from `main` at `d5236b8`. Ask-ledger rows B1–B4, C1–C9 (above). Decisions D5, D6, D7 apply.
 
@@ -423,10 +423,127 @@ Answered 2026-12-18 via AskUserQuestion: **S2-1 = (a) dynamic with owner**; **S2
 - [ ] Set `INSTANCE_OWNER=Kovie` in production env.
 - [ ] After deploy, check link previews on Messenger, Discord, Telegram, iMessage.
 - [ ] Before or right after deploy: `curl -I <APP_URL>/opengraph-image/og` on the container returns 200 image/png (force-dynamic route untested in standalone).
-- [ ] Decide on PR #67 (Next 16.4.2 → 16.4.6 security fix); build and dev keep printing the vulnerability notice.
+- [x] PR #67 merged (Next 16.4.6).
 
 Follow-ups: `.shots/follow-ups.md`. Follow-up 1 done: OG alt now comes from `generateImageMetadata` (owner included), so the image URL is `/opengraph-image/og`.
 
 ### Baseline
 
 `.shots/before/` (2026-12-18): login email/code (390, 1280, dark), invite valid/invalid, share, `og-image.png`, `metadata.txt`. Tokens via admin UI with dev console codes; scripts in the session scratchpad.
+
+## Slice 3 — Error boundaries, payment mismatch, ops indicators
+
+Status: landed (PR pending)
+
+Branch `feat/reliability` from `main` at `cf97fc6`. Ask-ledger rows E1–E3, P1, O1–O5 (O5 added below). Decisions D7, D8 apply. Next 16.4.6 docs read: `node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/error.md`, `instrumentation.md`.
+
+### Ask ledger additions (brief §6–§8, verbatim)
+
+| # | User's words (brief) | Planned change | Status |
+|---|---|---|---|
+| E4 | "Display understandable error messages" / "Preserve the existing visual identity and theme" | M4 copy, coin, `candy` button; digest only, never `error.message` | done |
+| O5 | "Ensure operational failures are logged appropriately" | `onRequestError` logs every uncaught render/action/route error; runner/scheduler `console.error` lines gain the stack | done |
+| O4' | "Review health monitoring for background job failures" | Health card is the monitor (admin-only); `/api/health` unchanged; documented in `docs/deployment.md` | done |
+
+### Today (re-cited after slices 1–2)
+
+- No `error.tsx`, `global-error.tsx` or `onRequestError` anywhere. `src/instrumentation.ts` exports only `register()` (Node-only, imports `instrumentation-node.ts`). Uncaught render/action errors are logged by nobody; job errors log message only (`runner.ts:72`, `scheduler.ts:31`).
+- Shells: `(member)/layout.tsx:6-12` and `admin/layout.tsx:8-19` render `AppShell` (`components/shell/app-shell.tsx:24-57`, dock inside). `/s/[token]/layout.tsx:17-35` has no shell. `HOME` targets in `components/shell/nav.ts:57`. `NotFoundView` (`components/not-found-view.tsx:22-47`, `inShell` prop) is used by the three `not-found.tsx` files.
+- Next 16.4.6 boundary props: `{ error: unknown, retry, reset }`; `retry()` re-fetches (stable since 16.3), `reset()` does not. `global-error` replaces the root layout: own `<html>/<body>`, no globals/fonts/theme class, cannot read the CSP nonce (`lib/csp.ts:19-23` allows inline styles, not inline scripts).
+- `PaymentForm` (`(member)/pay/[statementId]/payment-form.tsx:58` `useActionState(submit, {})`; fields controlled `:67-75`; error line `:244-248`). Used by `/pay/[statementId]` and `/s/[token]/page.tsx:93`. A thrown action unmounts it into the nearest boundary and loses every field. Server guard (`server/payments/submit.ts:41`): a re-send after a real success returns `NOT_PAYABLE` ("This statement isn't waiting for a payment any more…", `form-data.ts:14`); DB partial unique indexes back it (`schema.ts:287-291`).
+- Mismatch: `admin/payments/page.tsx:59-85` shows "Statement owes" / "Member says they sent" cards + "The amounts differ…" warning; `ReviewActions` (`review-actions.tsx:27-62`) gets only `paymentId`, `memberName`, `amountMatches`. Note input `required`, 3–200 chars. `ConfirmButton` arms "Money arrived: approve" → "Sure? Mark paid" (`e2e/happy-path.spec.ts:189,290` pin both for the matching flow). `approvePayment` (`server/payments/verify.ts:39-101`): expected = `statement.outstandingMinor` (no partials, so the full amount); sets PAID with outstanding 0; audit metadata `{ statementId, reference, amountMinor, expectedMinor, adjustment }` (`:85-97`), read by nothing. Server fallback copy `admin/payments/actions.ts:40-42`.
+- Ops: `job_run` (`schema.ts:336-349`), jobs `daily-reconcile`, `daily-backup` (`jobs/schedule.ts:1-4`); `listJobRuns` (`runner.ts:81-83`). Statements page shows last 5 daily runs (`DailyRunPanel`, `admin/statements/page.tsx:55`); settings fetches only the latest backup run (`BackupsPanel`, `admin/settings/page.tsx:82`, failure line `backups-panel.tsx:44-48`, off-server warning `:36-42`), no "last successful" anywhere. `email_log` (`schema.ts:297-320`): FAILED after 5 attempts, otherwise PENDING with `nextAttemptAt`; `emailCounts` all-time (`email/queue.ts:258-264`). Notifications page accepts `?status=` (`admin/notifications/page.tsx:49`), list capped at 50, all-time. Admin dashboard "At a glance" is a link list (`admin/dashboard/page.tsx:107-128`), shown only when `setup.complete || cycle.count > 0`.
+- Mobile baseline (D7): tap highlight `globals.css:152` and dock hover gating `:428-433` done in slice 2; inputs 16px; shells `min-h-dvh`; `viewportFit: "cover"` still slice 4.
+
+### Approach
+
+**§6 errors.**
+1. `src/components/error-view.tsx` (client): coin + heading + body + actions, M4 copy. Shares the coin/frame markup with `NotFoundView` (move the shared piece into one component both use; no copy-paste). Props: `inShell`, `home` (`HOME.member` | `HOME.admin` | `/`), `digest?`, `onRetry`. Never reads `error.message`.
+   Coin: reuse the 404 coin markup unchanged (`not-found-view.tsx:25-39`). Root and global boundaries say "Take me home" (`/`, the 404 label); only member/admin say "Go to dashboard". M4 body becomes "This page didn't load. Try again, or head home." (dropping "Your data is safe": a thrown action may have committed; PRODUCT.md:36).
+2. `src/app/error.tsx`, `src/app/(member)/error.tsx`, `src/app/admin/error.tsx`: `"use client"`, narrow `error` with `instanceof Error` for `digest`, call `retry()`. Member/admin pass `inShell` so the dock stays.
+3. `src/app/global-error.tsx`: own `<html lang="en"><body>`, `<title>`, `import "./globals.css"` + the Nunito font as in `layout.tsx`, renders `ErrorView` ("Take me home" → `/`); a `useEffect` applies `localStorage["theme"]` to `<html>` with OS fallback (no inline script: CSP nonce unavailable). Verify under `next build && next start` with a forced root-layout throw (S3-3).
+4. `onRequestError` in `src/instrumentation.ts` (runtime-agnostic, `console.error` only): `[request-error] <digest> <method> <routePath> <routeType> <message>` + stack. Never logs headers, body or `request.path` (it carries `/s/<token>`, `/invite/<token>`, `?token=`); `routePath` is the pattern. Digest via `typeof err === "object" && "digest" in err`.
+5. O5: `runner.ts:72` and `scheduler.ts:31` also log `err.stack` (message stays truncated in the DB).
+
+**E3 PaymentForm.** Wrap the action passed to `useActionState`: `try { return await submit(prev, fd) } catch (e) { unstable_rethrow(e); return { error: <uncertain copy> } }`. `unstable_rethrow` is from `next/navigation`; its browser build rethrows redirect/notFound (`dist/client/components/unstable-rethrow.browser.js:12-19`), needed because a server-action `redirect()` rejects the client call (`server-action-reducer.js:236-255`). Fields stay (component never unmounts). Copy per surface via a new prop (decision S3-1). `NOT_PAYABLE` fires for PAID and CANCELLED too (`submit.ts:39`), so keep its sentence and append "If you just sent a payment, check History." (member) / "If you just sent a payment, reload this page." (`/s`). The success redirect must still navigate on both surfaces: `/payments?sent=1` (e2e `happy-path.spec.ts:175`) and `/s/<token>?sent=1` (add an e2e or manual check).
+
+**§7 mismatch.** `page.tsx:132` passes `expectedMinor`, `submittedMinor`, `currency` to `ReviewActions`. Pure `describeMismatch(expected, submitted, currency)` in `src/lib/payment-mismatch.ts` returns `{ kind: "WAIVED_SHORTFALL" | "ACCEPTED_OVERPAYMENT", differenceMinor, differenceLabel, consequence, confirmLabel }` (M2 copy), used by the page and `verify.ts`. The page's two cards become the Expected / Reported / Difference rows of M2; the "The amounts differ…" warning becomes the consequence box. Note label, `required`, 3–200 kept. Armed label from `confirmLabel`. Matching flow unchanged ("Sure? Mark paid"). Placement: the page renders the Expected/Reported/Difference rows; `ReviewActions` gets `consequence` + `confirmLabel` and renders the box above the note field, linked by `aria-describedby`; the old hint (`review-actions.tsx:40-42`) is removed. Armed button full-width below `sm` with `h-auto whitespace-normal` (long label, `ui/button.tsx:8`). Audit metadata adds `differenceMinor` (absolute) and `kind` (ledger P1, approved with the plan). Server fallback copy at `actions.ts:40-42` reuses the same wording. No settlement change.
+
+**§8 ops.**
+1. `lastSuccessfulRun(db, job)` in `runner.ts` (latest `SUCCEEDED` by `finishedAt`).
+2. `emailHealth(db, now)` next to `emailCounts`: `{ failedRecent }` (FAILED, `createdAt` ≥ now−7d) and `{ stuck }` (status IN (PENDING, SENDING) AND `nextAttemptAt` < now − 15 min: backoff rows have a future `nextAttemptAt`, so only a dead/blocked scheduler counts; `queue.ts:81-86,114-118`). Failed rule per S3-4.
+3. Pure `opsHealth({ billing, backup, email }, now)` → per row `ok | stale | failing | never`. Ignore RUNNING rows. failing = latest finished run (any trigger) FAILED. stale = now ≥ 09:00 Manila and no SUCCEEDED run with `startedAt` ≥ today's Manila start of day (matches `claim()`, `runner.ts:30-33`; a 26h rule false-alarms after an early manual run). never = no SUCCEEDED run ever: neutral icon, "Not run yet", same link. Emails: failed → "Failing · N failed"; stuck only → "Overdue · N waiting too long".
+4. `OpsHealthCard` on the admin dashboard below "At a glance" (M5): icon + word + detail + fix link. Billing → `/admin/statements`; backups → `/admin/settings#backups`; emails → `/admin/notifications?status=FAILED` when failed rows exist, else unfiltered `/admin/notifications` (a stuck SENDING row isn't in `?status=PENDING`). Link labels follow the nav: "Emails" (`nav.ts:49`), "Settings", "Statements".
+5. Panels: `DailyRunPanel` and `BackupsPanel` gain a "Last successful: <date>" line (O1).
+6. Docs (O4): `docs/backup-restore.md:56` stale "sign-in link" → code; retention (`:72`) and off-server guidance (`:41`, `backups-panel.tsx:36-42`) reviewed, no change needed; stale sign-in line is `:57`; `docs/deployment.md` health section names the dashboard card as the job monitor and says `/api/health` stays DB-only by design.
+
+Rejected: a single root `error.tsx` (loses the dock; M4). Rejected: job status in `/api/health` (brief: no sensitive ops info publicly).
+
+### Reuse
+
+`NotFoundView` frame/coin, `buttonVariants({variant:"candy"})`, `HOME` (`nav.ts:57`), `formatMinor` (`lib/money.ts:5-12`), `ConfirmButton` (ReactNode `confirmLabel`), `listJobRuns`/`describeRun`, `emailCounts` neighbour, `STATUS_META` icon+word pattern, `tests/helpers/db.ts` `createTestDb()` with injected `now`.
+
+### Not doing
+
+No partial payments/credits/settlement change; no `/api/health` change; no new job table for the email worker; no age filter on the notifications list (see S3-3); no retention behaviour change; no external monitoring; other forms keep today's behaviour (validation errors already return state; a thrown action unmounts to the boundary); no React component test environment (use `react-dom/server` `renderToStaticMarkup` for the boundary test).
+
+### States
+
+- Error boundary: member shell, admin shell, root (e.g. `/s/<t>`), global-error; phone 390 / desktop 1280; light/dark; with and without digest. Retry re-renders; dashboard link goes to role home.
+- Mismatch armed label at 390 with a four-digit amount (wraps, no clip).
+- PaymentForm after a thrown submit (member `/pay` and `/s`): fields intact, uncertain copy, button usable; after a real success then re-send: `NOT_PAYABLE` new copy.
+- Mismatch: shortfall, overpayment, armed of each, matching (unchanged), missing-note server error; phone/desktop; light/dark.
+- Health card: all ok, stale backup (past 09:00, no success today), failed backup run, failed emails, stuck emails, never-run (fresh install); dashboard before setup (S3-2).
+- Panels: daily run + backups with "Last successful" and never.
+
+### Decisions
+
+Answered 2026-12-18 via AskUserQuestion: **S3-1 = (a) per surface**; **S3-2 = (a) only after setup**; **S3-3 = (a) globals.css + saved theme**; **S3-4 = (a) failed newer than latest SENT**. M5' placement below "At a glance" (fact: page has a list, not tiles). Plan-critic fixes applied (unstable_rethrow, History/Emails labels, claim()-aligned stale rule, stuck rule, onRequestError never logs `request.path`, M4 copy, ReviewActions placement, armed-label wrap).
+
+- **S3-1 Uncertain-submit copy per surface.** (a) Member `/pay`: "We couldn't confirm your payment was sent. Your details are still here. Check History before sending again." with a link to `/payments` (dock label "History", `nav.ts:36`); `/s`: "…Reload this page to see whether it went through before sending again." (prop on `PaymentForm`). (b) One generic line on both. Recommend (a): a guest on `/s` has no Payments page (`s/[token]/layout.tsx` has no shell), and the brief asks not to encourage duplicates.
+- **S3-2 Health card before setup completes.** (a) Show only with "At a glance" (`setup.complete || cycle.count > 0`). (b) Always. Recommend (a): before setup the billing row is "never run" by design, which reads as an alarm during onboarding.
+- **S3-3 global-error look and theme.** (a) `import "./globals.css"` + the same `ErrorView`, with an effect applying the saved `localStorage["theme"]` (`theme-toggle.tsx:21`), OS fallback. Supported: Next collects global-error's own styles (`app-render.js:6509-6523`, `error.md:163`). (b) Inline styles + `prefers-color-scheme` only (M4's note). Recommend (a): brief says "Preserve the existing visual identity and theme"; (b) ignores a saved theme. Done when adds: force a root-layout throw under `next build && next start`, styles load.
+- **S3-4 When the Emails row clears.** (a) Failing counts FAILED rows newer than the latest SENT row, so it clears once mail flows again (resend queues a new row, `queue.ts:196-209`). (b) Count FAILED in the last 7 days; stays red up to a week after a fix. Recommend (a): matches billing/backup rows, which clear on the next success.
+- **M5 placement**: below "At a glance" (the plan said "below the stat tiles"; the page has a list, not tiles).
+
+Build notes (2026-12-18): not-in-plan details kept by the user: absolute dates on the health card, a failed first run shows Failing, "Open History" link, `role="alert"` on error copy, `docs/deployment.md` log-triage line. Email "failed" compares a FAILED row's final attempt (`nextAttemptAt`) with the latest SENT, not `createdAt`.
+
+### Assumptions
+
+- Thresholds: stale per the `claim()`-aligned rule above; email stuck 15 min past `nextAttemptAt`.
+- Boundaries call `retry()`, not `reset()`.
+- Mobile scope carries D7 (responsive + native feel); nothing new needed here.
+- `differenceMinor` stored as an absolute value; `kind` gives the sign.
+
+### Mockups (text sketch, updates M5)
+
+**M5' Admin dashboard — health card** (below "At a glance", same list style)
+```
+ System health
+ ✓ Billing run   OK · last run today 08:01             → Statements
+ ⚠ Backups       Stale · last OK 3 days ago            → Settings
+ ✕ Emails        Failing · 2 failed                    → Emails
+ ⏱ Emails        Overdue · 3 waiting too long          → Emails
+ – Backups       Not run yet                           → Settings
+```
+Each row is one link (`min-h-14`, like "At a glance"); status = icon + word, never colour alone. M2 and M4 above stand.
+
+### Done when
+
+**Automated:** `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm e2e`.
+- New: `tests/ops-health.test.ts` (`opsHealth` all four states; `lastSuccessfulRun`; `emailHealth` failed window + stuck); `tests/payment-mismatch.test.ts` (shortfall/overpayment labels, consequence mentions "fully settled", currency format); `tests/verification.test.ts` audit metadata has `differenceMinor` + `kind`; `tests/error-view.test.ts` renders `ErrorView` with an `Error("secret stack")` and digest → markup has the digest, not "secret"; `onRequestError` test logs digest/path and no headers.
+- e2e still passes the matching approve flow and member submit redirect.
+
+**Manual:** the States list; trigger a thrown action in dev (temporary throw) on `/pay` and `/s`.
+
+### Skills
+
+`frontend-a11y` (alert roles, focus, icon+word), `mobile-native`, `make-interfaces-feel-better`, `error-handling`, `security-review` (no leak in boundaries/logs), project `DESIGN.md`/`PRODUCT.md`, `AGENTS.md` (Next docs above).
+
+### You need to do (slice 3)
+
+- [ ] Nothing new to configure: no migration, no env var.
+
+### Baseline
+
+`.shots/before/`: 24 states (390/1280, dark 390 for mismatch), full-page, with geometry JSON. Data: scratch DB `/private/tmp/claude-501/s/457313972432/scratchpad/shoot.db`, script `scratchpad/shoot-script-keep.mjs` (statements `st-verify`/`st-unpaid` for Ana Reyes, payment `pay-shoot` 3000 shortfall / 7000 overpayment on ₱50.00, failing rows `em-fail`, `jr-fail`). Dev on PORT=3400. Full-page shots show the fixed header/dock mid-image (capture artifact).

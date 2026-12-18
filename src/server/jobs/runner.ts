@@ -16,6 +16,9 @@ export type JobResult<T> =
   | { ran: true; error: string }
   | { ran: false; reason: "ALREADY_RAN_TODAY" | "ALREADY_RUNNING" | "RECENTLY_FAILED" };
 
+/** Midnight at the start of `now`'s Manila day. */
+export const manilaStartOfDay = (now: Date): Date => new Date(`${manilaDateKey(now)}T00:00:00+08:00`);
+
 const asDb = (tx: unknown) => tx as Db;
 
 /** Decides whether this run may start, and records it as RUNNING, in one immediate transaction. */
@@ -28,7 +31,7 @@ function claim(db: Db, job: string, trigger: Trigger, now: Date): { runId: strin
       return { reason: "ALREADY_RUNNING" as const };
     }
     if (trigger === "SCHEDULED") {
-      const startOfDay = new Date(`${manilaDateKey(now)}T00:00:00+08:00`);
+      const startOfDay = manilaStartOfDay(now);
       const done = t.select({ id: jobRuns.id }).from(jobRuns).where(and(eq(jobRuns.job, job), eq(jobRuns.status, "SUCCEEDED"), gte(jobRuns.startedAt, startOfDay))).get();
       if (done) return { reason: "ALREADY_RAN_TODAY" as const };
       const failedBefore = new Date(now.getTime() - FAILED_RETRY_MS);
@@ -69,7 +72,7 @@ export async function runJob<T extends Record<string, unknown>>(
     return { ran: true, summary };
   } catch (error) {
     const message = (error instanceof Error ? error.message : String(error)).slice(0, MAX_ERROR_LENGTH);
-    console.error(`Job ${job} failed`, message);
+    console.error(`Job ${job} failed`, message, error instanceof Error ? error.stack : "");
     db.update(jobRuns).set({ status: "FAILED", finishedAt: new Date(), error: message }).where(eq(jobRuns.id, claimed.runId)).run();
     return { ran: true, error: message };
   }
@@ -80,6 +83,16 @@ export type JobRun = typeof jobRuns.$inferSelect;
 /** Most recent runs of a job, newest first. */
 export function listJobRuns(db: Db, job: string, limit: number): JobRun[] {
   return db.select().from(jobRuns).where(eq(jobRuns.job, job)).orderBy(desc(jobRuns.startedAt)).limit(limit).all();
+}
+
+/** The latest run that succeeded, by when it finished (null if none ever has). */
+export function lastSuccessfulRun(db: Db, job: string): JobRun | null {
+  return db.select().from(jobRuns).where(and(eq(jobRuns.job, job), eq(jobRuns.status, "SUCCEEDED"))).orderBy(desc(jobRuns.finishedAt)).limit(1).get() ?? null;
+}
+
+/** The latest run that has finished, either way. A run still marked RUNNING says nothing about health. */
+export function latestFinishedRun(db: Db, job: string): JobRun | null {
+  return db.select().from(jobRuns).where(and(eq(jobRuns.job, job), ne(jobRuns.status, "RUNNING"))).orderBy(desc(jobRuns.startedAt)).limit(1).get() ?? null;
 }
 
 /** Retention: finished runs older than `olderThanDays` are removed. Returns how many. */
