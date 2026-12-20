@@ -17,6 +17,7 @@ export const EMAIL_TYPES = [
   "PAYMENT_DECLINED",
   "ADMIN_DUPLICATE_ATTEMPT",
   "PAYMENT_DETAILS_CHANGED",
+  "BILL_UPDATED",
   "TEST",
 ] as const;
 // SENT = accepted by SMTP; we never claim DELIVERED (no delivery receipts).

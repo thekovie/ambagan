@@ -92,6 +92,29 @@ async function billPng(page: Page, rows: [string, string][]): Promise<Buffer> {
   return Buffer.from(dataUrl.split(",")[1], "base64");
 }
 
+const DEADLINE_MS = 15_000;
+
+/** Runs `step` but fails with the scenario's name if it has not finished within the deadline (a hang is named, not a bare timeout). */
+async function within<T>(scenario: string, step: () => Promise<T>, ms = DEADLINE_MS): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${scenario}: not done within ${ms} ms`)), ms);
+  });
+  try {
+    return await Promise.race([step(), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** On the edit page: sets the total, walks to the last step and saves. The page's own revision was pinned when it opened. */
+async function saveEditedTotal(page: Page, total: string): Promise<void> {
+  await page.getByLabel("Total you paid (₱)").fill(total);
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
+}
+
 test.describe.configure({ mode: "serial" });
 
 test("a member is invited, pays with a scanned receipt, and the admin verifies it", async ({ browser }) => {
@@ -377,6 +400,53 @@ test("a member is invited, pays with a scanned receipt, and the admin verifies i
     await expect(admin.getByRole("button", { name: /^Remove Service charge/i })).toBeVisible();
     // Nobody is chosen for the scanned items yet: that is the admin's call.
     await expect(admin.getByText("Choose who shared").first()).toBeVisible();
+  });
+
+  await test.step("editing an ambag: a stale edit page is refused, and a stale pay page is told the new amount", async () => {
+    await admin.goto("/admin/ambag/new");
+    await admin.getByLabel("Name it so friends recognise it").fill("Edit race");
+    await admin.getByLabel("Total you paid (₱)").fill("400");
+    await admin.getByRole("button", { name: "Next" }).click();
+    await admin.getByRole("checkbox", { name: "Ana Reyes" }).check();
+    await admin.getByRole("button", { name: "Next" }).click();
+    await admin.getByRole("button", { name: "Create ambag" }).click();
+    await expect(admin.getByRole("heading", { level: 1, name: "Edit race" })).toBeVisible();
+    const editPath = `${new URL(admin.url()).pathname}/edit`;
+
+    // The member opens their pay page (₱200.00) and leaves it open.
+    await member.goto("/statements");
+    await member.getByRole("link", { name: /Edit race/ }).click();
+    await member.getByRole("link", { name: /Pay now/ }).first().click();
+    await expect(member.getByText("₱200.00").first()).toBeVisible();
+
+    // (a) Two edit pages on the same ambag. Each pins the revision it opened at, so no reload is needed to make page A
+    // stale (the 60 s refresh re-renders around the form but keeps the pinned revision): its save is refused by the server.
+    const pageA = await admin.context().newPage();
+    const pageB = await admin.context().newPage();
+    await pageA.goto(editPath);
+    await expect(pageA.getByLabel("Total you paid (₱)")).toBeVisible();
+    await pageB.goto(editPath);
+    await expect(pageB.getByLabel("Total you paid (₱)")).toBeVisible();
+    await within("page B saves its edit", async () => {
+      await saveEditedTotal(pageB, "600");
+      await expect(pageB).toHaveURL(/\?updated=1/);
+    });
+    await within("page A's stale save is refused", async () => {
+      await saveEditedTotal(pageA, "800");
+      await expect(pageA.getByRole("alert").filter({ hasText: "changed somewhere else" })).toBeVisible();
+    });
+    await pageA.close();
+    await pageB.close();
+
+    // (b) The member's page still shows ₱200.00. Sending is refused with the new amount, the message stays, and the card follows.
+    await member.getByLabel("Reference number").fill("RACE 0001 0002");
+    await within("the stale pay page is refused", async () => {
+      await member.getByRole("button", { name: "Send for checking" }).click();
+      await expect(member.getByRole("alert").filter({ hasText: "The amount just changed to ₱300.00" })).toBeVisible();
+    });
+    await member.waitForTimeout(3_000);
+    await expect(member.getByRole("alert").filter({ hasText: "The amount just changed to ₱300.00" })).toBeVisible();
+    await within("the statement card shows the new amount", () => expect(member.getByText("₱300.00").first()).toBeVisible());
   });
 
   await test.step("the admin's email log shows what was sent", async () => {

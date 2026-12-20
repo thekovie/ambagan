@@ -26,6 +26,7 @@ const TYPE_LABELS: Record<string, string> = {
   ADMIN_VERIFY_REQUEST: "Verify request",
   PAYMENT_APPROVED: "Payment approved",
   PAYMENT_DECLINED: "Payment declined",
+  BILL_UPDATED: "Ambag updated",
   TEST: "Test",
 };
 const STATUS_LABELS: Record<EmailStatus, string> = { PENDING: "Waiting", SENDING: "Sending", SENT: "Sent", FAILED: "Failed", SKIPPED: "Skipped" };

@@ -1,15 +1,19 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, HandCoins, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ArrowRight, HandCoins, Save, TriangleAlert } from "lucide-react";
 import { useActionState, useCallback, useEffect, useId, useRef, useState } from "react";
+import { MethodPicker, type PickableMethod } from "@/components/method-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMinor, parsePesosToMinor } from "@/lib/money";
-import { buildItemsSplitInput, buildSplitInput, computeSplit, type DraftExtra, type DraftItem, type DraftMethod } from "@/lib/split";
+import { FAILED_MESSAGE } from "@/lib/action-messages";
+import { guardAction } from "@/lib/stale-action";
+import { buildItemsSplitInput, buildSplitInput, computeSplit, type DraftExtra, type DraftItem, type DraftMethod, type LoadedDraft } from "@/lib/split";
 import { cn } from "@/lib/utils";
 import type { Participant } from "@/server/bills";
+import { updateBillAction } from "../[id]/edit/actions";
 import { createBillAction, type CreateBillState } from "../actions";
 import { GuestForm, type AddedGuest } from "../guest-form";
 import { applyBillScan, pesosText } from "@/lib/ocr/apply-bill";
@@ -49,31 +53,61 @@ function useSettled<T>(value: T, ms: number): T {
   return settled;
 }
 
+/** An ambag being edited: what the builder starts with instead of a blank form. */
+export interface BillInitial {
+  title: string;
+  note: string;
+  dueDate: string;
+  /** The payment methods members may use. */
+  methodIds: string[];
+  draft: LoadedDraft;
+  /** The bill's revision when the page loaded; sent back so a save from a stale page is refused. */
+  revision: number;
+}
+
 interface BillBuilderProps {
-  /** The signed-in admin: the one who paid, whose own share is counted but never billed. */
+  /** The one who paid, whose own share is counted but never billed: the signed-in admin, or the bill's creator when editing. */
   currentUserId: string;
-  /** Made by the server page, so a refresh gives a new bill and a double submit is the same one. Also the rounding seed. */
+  /** Made by the server page and kept for this form's life, so a double submit is the same bill. Also the rounding seed. */
   billId: string;
   defaultDueDate: string;
   people: Participant[];
+  /** The active payment methods the admin can allow. */
+  methods: PickableMethod[];
+  /** Present when editing an existing ambag. */
+  initial?: BillInitial;
 }
 
-export function BillBuilder({ currentUserId, billId, defaultDueDate, people: initialPeople }: BillBuilderProps) {
-  const [state, action, pending] = useActionState<CreateBillState, FormData>(createBillAction, {});
+export function BillBuilder({ currentUserId, billId: serverBillId, defaultDueDate, people: initialPeople, methods, initial }: BillBuilderProps) {
+  const editing = initial !== undefined;
+  // Kept from the first render: a server refresh must not swap the id (and rounding seed) under a half-filled form.
+  const [billId] = useState(serverBillId);
+  // Pinned like billId: the 60 s refresh re-renders with a newer revision, but this form's state is still the old one.
+  const [revision] = useState(initial?.revision);
+  const submit = editing ? updateBillAction : createBillAction;
+  const [state, action, pending] = useActionState<CreateBillState, FormData>(guardAction(submit, () => ({ error: FAILED_MESSAGE })), {});
   const uid = useId();
   const formId = `${uid}-form`;
 
   const [people, setPeople] = useState(initialPeople);
-  const [rows, setRows] = useState<Record<string, Row>>(() => Object.fromEntries(initialPeople.map((p) => [p.id, blank(p.id === currentUserId)])));
-  const [title, setTitle] = useState("");
-  const [note, setNote] = useState("");
-  const [dueDate, setDueDate] = useState(defaultDueDate);
-  const [totalText, setTotalText] = useState("");
+  const [rows, setRows] = useState<Record<string, Row>>(() =>
+    Object.fromEntries(
+      initialPeople.map((p) => {
+        const saved = initial?.draft.rows[p.id];
+        return [p.id, initial ? { included: saved !== undefined, shares: saved?.shares ?? "1", percent: saved?.percent ?? "", amount: saved?.amount ?? "" } : blank(p.id === currentUserId)];
+      }),
+    ),
+  );
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [note, setNote] = useState(initial?.note ?? "");
+  const [dueDate, setDueDate] = useState(initial?.dueDate ?? defaultDueDate);
+  const [totalText, setTotalText] = useState(initial?.draft.totalText ?? "");
   const [totalTouched, setTotalTouched] = useState(false);
-  const [method, setMethod] = useState<Method>("EQUAL");
-  const [items, setItems] = useState<DraftItem[]>(() => [{ id: "first-item", label: "", priceText: "", assignees: [] }]);
-  const [extras, setExtras] = useState<DraftExtra[]>([]);
-  const [receiptText, setReceiptText] = useState("");
+  const [method, setMethod] = useState<Method>(initial?.draft.method ?? "EQUAL");
+  const [items, setItems] = useState<DraftItem[]>(() => (initial && initial.draft.items.length > 0 ? initial.draft.items : [{ id: "first-item", label: "", priceText: "", assignees: [] }]));
+  const [extras, setExtras] = useState<DraftExtra[]>(initial?.draft.extras ?? []);
+  const [receiptText, setReceiptText] = useState(initial?.draft.receiptText ?? "");
+  const [methodIds, setMethodIds] = useState(initial?.methodIds ?? methods.map((m) => m.id));
   const [step, setStep] = useState(0);
   const arrived = useRef(false);
 
@@ -88,7 +122,9 @@ export function BillBuilder({ currentUserId, billId, defaultDueDate, people: ini
   }, [step, uid]);
 
   const update = (id: string, patch: Partial<Row>) => setRows((current) => ({ ...current, [id]: { ...current[id], ...patch } }));
-  const setAll = (included: boolean) => setRows((current) => Object.fromEntries(Object.entries(current).map(([id, row]) => [id, { ...row, included }])));
+  // Someone deactivated since the ambag was made keeps their place: they are never silently dropped.
+  const locked = new Set(initialPeople.filter((p) => p.inactive).map((p) => p.id));
+  const setAll = (included: boolean) => setRows((current) => Object.fromEntries(Object.entries(current).map(([id, row]) => [id, { ...row, included: included || locked.has(id) }])));
   const addGuest = useCallback((guest: AddedGuest) => {
     setPeople((current) => [...current, { id: guest.id, name: guest.name, email: guest.email, isGuest: true, isAdmin: false }]);
     setRows((current) => ({ ...current, [guest.id]: blank(true) }));
@@ -133,7 +169,8 @@ export function BillBuilder({ currentUserId, billId, defaultDueDate, people: ini
   const ownShare = outcome?.ok ? (outcome.result.shares.find((s) => s.userId === adminId)?.amountMinor ?? 0) : 0;
   const ready = Boolean(outcome?.ok) && title.trim().length > 0 && dueDate.length > 0 && collecting.length > 0;
   const methodHint = METHODS.find((m) => m.value === method)?.hint;
-  const blockerFor = (forStep: number) => stepBlocker(forStep, { title, includedCount: included.length, method, totalText });
+  const blockerFor = (forStep: number) =>
+    stepBlocker(forStep, { title, includedCount: included.length, method, totalText, methodsAvailable: methods.length, methodsTicked: methodIds.length });
   // The inline message waits until they leave the field, so it does not nag halfway through typing "1,500".
   const totalError = totalTouched ? totalProblem(method, totalText) : null;
   const dueLabel = (() => {
@@ -148,6 +185,8 @@ export function BillBuilder({ currentUserId, billId, defaultDueDate, people: ini
       {/* Only hidden fields live in the real form: the visible ones are outside it, so the guest form can sit among them. */}
       <form id={formId} action={action}>
         <input type="hidden" name="billId" value={billId} />
+        <input type="hidden" name="methods" value={JSON.stringify(methodIds)} />
+        {revision !== undefined ? <input type="hidden" name="expectedRevision" value={revision} /> : null}
         <input type="hidden" name="title" value={title} />
         <input type="hidden" name="note" value={note} />
         <input type="hidden" name="dueDate" value={dueDate} />
@@ -200,6 +239,7 @@ export function BillBuilder({ currentUserId, billId, defaultDueDate, people: ini
             <Input id={`${uid}-due`} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
           </div>
         </div>
+        <MethodPicker methods={methods} ticked={methodIds} onChange={setMethodIds} />
         <details className="group" open={note.length > 0 || undefined}>
           <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold underline underline-offset-4">Add a note for everyone (optional)</summary>
           <div className="mt-2 flex flex-col gap-2">
@@ -230,10 +270,11 @@ export function BillBuilder({ currentUserId, billId, defaultDueDate, people: ini
           {people.map((person) => (
             <li key={person.id}>
               <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl px-2 hover:bg-secondary">
-                <input type="checkbox" className="size-5 accent-candy" checked={rows[person.id]?.included ?? false} onChange={(e) => update(person.id, { included: e.target.checked })} />
+                <input type="checkbox" className="size-5 accent-candy" checked={rows[person.id]?.included ?? false} disabled={person.inactive} onChange={(e) => update(person.id, { included: e.target.checked })} />
                 <span className="font-semibold">{person.name}</span>
                 {person.id === currentUserId ? <span className="rounded-full bg-st-lilac px-2.5 py-0.5 text-xs font-bold text-st-ink">You paid</span> : null}
                 {person.isGuest ? <span className="rounded-full bg-st-butter px-2.5 py-0.5 text-xs font-bold text-st-ink">Guest</span> : null}
+                {person.inactive ? <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-bold">Deactivated, stays in</span> : null}
               </label>
             </li>
           ))}
@@ -318,8 +359,10 @@ export function BillBuilder({ currentUserId, billId, defaultDueDate, people: ini
         {outcome?.ok ? (
           <p>
             You front <strong>{formatMinor(outcome.result.totalMinor, "PHP")}</strong>
-            {ownShare > 0 ? <> and your own share is {formatMinor(ownShare, "PHP")}</> : null}. {collecting.length} {collecting.length === 1 ? "friend gets" : "friends get"} their own link and a reminder
-            email (guests without an email get a link for you to share).
+            {ownShare > 0 ? <> and your own share is {formatMinor(ownShare, "PHP")}</> : null}.{" "}
+            {editing
+              ? `Saving updates ${collecting.length} ${collecting.length === 1 ? "share" : "shares"}. Anyone whose amount or due date changes is emailed (guests without an email keep the same link).`
+              : `${collecting.length} ${collecting.length === 1 ? "friend gets" : "friends get"} their own link and a reminder email (guests without an email get a link for you to share).`}
           </p>
         ) : (
           <p className="text-muted-foreground">Fill in the bill and who&apos;s in to see the summary.</p>
@@ -335,7 +378,8 @@ export function BillBuilder({ currentUserId, billId, defaultDueDate, people: ini
             <ArrowLeft data-icon="inline-start" /> Back
           </Button>
           <Button type="submit" form={formId} variant="candy" size="lg" disabled={!ready || pending}>
-            <HandCoins data-icon="inline-start" /> {pending ? "Creating…" : "Create ambag"}
+            {editing ? <Save data-icon="inline-start" /> : <HandCoins data-icon="inline-start" />}{" "}
+            {editing ? (pending ? "Saving…" : "Save changes") : pending ? "Creating…" : "Create ambag"}
           </Button>
         </div>
       </section>

@@ -134,6 +134,8 @@ export const subscriptions = sqliteTable("subscription", {
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
   /** The one hidden ONE_OFF plan holds every ambag bill's statements; it never has members and is never generated for. */
   kind: text("kind", { enum: SUBSCRIPTION_KINDS }).notNull().default("RECURRING"),
+  /** JSON array of payment method ids members may pay to; null = every active method. */
+  allowedMethodIds: text("allowed_method_ids"),
   createdAt: createdAt(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" })
     .notNull()
@@ -171,6 +173,13 @@ export const bills = sqliteTable("bill", {
   createdBy: text("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
   createdAt: createdAt(),
   cancelledAt: integer("cancelled_at", { mode: "timestamp_ms" }),
+  /** JSON array of payment method ids members may pay to; null = every active method. */
+  allowedMethodIds: text("allowed_method_ids"),
+  /** Bumped by every edit, so a payment form opened before an edit can be refused. */
+  revision: integer("revision").notNull().default(0),
+  /** The edit lock: who is editing and until when (it expires if the tab is closed). */
+  editingUntil: integer("editing_until", { mode: "timestamp_ms" }),
+  editingBy: text("editing_by"),
 });
 
 export const statements = sqliteTable(

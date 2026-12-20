@@ -3,7 +3,7 @@ import { buildItemsSplitInput, buildSplitInput, computeSplit, type DraftExtra, t
 import { createBill } from "@/server/bills";
 import type { Db } from "@/server/db/client";
 import * as s from "@/server/db/schema";
-import { createTestDb } from "./helpers/db";
+import { createTestDbWithMethod } from "./helpers/db";
 
 const person = (id: string, over: Partial<DraftPerson> = {}): DraftPerson => ({ id, name: id.toUpperCase(), shares: "1", percent: "", amount: "", ...over });
 
@@ -104,7 +104,7 @@ describe("buildItemsSplitInput (the itemised form)", () => {
   });
 
   it("gives the same amounts in the preview and in the saved bill", () => {
-    const db = createTestDb();
+    const db = createTestDbWithMethod();
     const admin = db.insert(s.users).values({ email: "admin@example.com", name: "Admin", role: "ADMIN" }).returning().get();
     const [x, y, z] = ["ana", "ben", "cy"].map((n) => db.insert(s.users).values({ email: `${n}@example.com`, name: n }).returning().get());
     const form = {
@@ -130,7 +130,7 @@ describe("buildItemsSplitInput (the itemised form)", () => {
 describe("the preview and the saved bill always agree", () => {
   let db: Db;
   beforeEach(() => {
-    db = createTestDb();
+    db = createTestDbWithMethod();
   });
 
   it("gives the same amounts for every method, odd centavos and an admin outside the split", () => {

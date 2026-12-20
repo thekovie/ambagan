@@ -20,7 +20,7 @@ import { getShareForStatement } from "@/server/bills";
 import { getStatementForUser } from "@/server/billing/statements";
 import { getDb } from "@/server/db/client";
 import { subscriptions } from "@/server/db/schema";
-import { listPaymentMethods } from "@/server/payments/methods";
+import { listMethodsForStatement } from "@/server/payments/methods";
 
 export const metadata: Metadata = { title: "Statement" };
 
@@ -37,7 +37,7 @@ export default async function StatementPage({ params }: PageProps<"/statements/[
   const share = statement.billId ? getShareForStatement(db, user.id, statement.id) : null;
   const shown = effectiveStatus(statement);
   const payable = shown === "UNPAID" || shown === "OVERDUE";
-  const methods = payable ? listPaymentMethods(db, { activeOnly: true }) : [];
+  const methods = payable ? listMethodsForStatement(db, statement) : [];
   const building = buildingPenaltyFor(db, statement.id);
 
   const details: [string, string][] = [

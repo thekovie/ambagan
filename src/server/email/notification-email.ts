@@ -13,6 +13,7 @@ const MOOD: Record<NotificationType, { tone: Tone; badge: string }> = {
   PAYMENT_DECLINED: { tone: "peach", badge: "🤔 Not confirmed" },
   ADMIN_DUPLICATE_ATTEMPT: { tone: "rose", badge: "👀 Same reference twice" },
   PAYMENT_DETAILS_CHANGED: { tone: "peach", badge: "💳 Details changed" },
+  BILL_UPDATED: { tone: "sky", badge: "✏️ Ambag updated" },
   TEST: { tone: "mint", badge: "🎉 It works" },
 };
 

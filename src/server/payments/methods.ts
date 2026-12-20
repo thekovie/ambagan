@@ -3,7 +3,7 @@ import { asc, eq, max } from "drizzle-orm";
 import { recordAudit } from "@/server/audit";
 import { notifyPaymentDetailsChanged } from "@/server/email/notify";
 import type { Db } from "@/server/db/client";
-import { paymentMethods, payments } from "@/server/db/schema";
+import { bills, paymentMethods, payments, subscriptions } from "@/server/db/schema";
 
 export type PaymentMethod = typeof paymentMethods.$inferSelect;
 
@@ -56,6 +56,47 @@ export function listPaymentMethods(db: Db, options: { activeOnly?: boolean }): P
     .where(options.activeOnly ? eq(paymentMethods.isActive, true) : undefined)
     .orderBy(asc(paymentMethods.sortOrder))
     .all();
+}
+
+/** The active methods an admin can allow for an ambag or plan. */
+export const pickableMethods = (db: Db): { id: string; label: string }[] =>
+  listPaymentMethods(db, { activeOnly: true }).map(({ id, label }) => ({ id, label }));
+
+/** The stored allowed list: null (or anything unreadable) means every active method. */
+export function parseAllowedIds(json: string | null | undefined): string[] | null {
+  if (!json) return null;
+  try {
+    const parsed: unknown = JSON.parse(json);
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The accounts one statement may be paid to: the active methods the admin allowed for its ambag (or, for a monthly
+ * statement, its plan). A removed or switched-off method drops out. An ambag's statements never read the hidden
+ * ONE_OFF plan, whose list stays empty.
+ */
+export function listMethodsForStatement(db: Db, statement: { billId: string | null; subscriptionId: string }): PaymentMethod[] {
+  const raw = statement.billId
+    ? db.select({ ids: bills.allowedMethodIds }).from(bills).where(eq(bills.id, statement.billId)).get()?.ids
+    : db.select({ ids: subscriptions.allowedMethodIds }).from(subscriptions).where(eq(subscriptions.id, statement.subscriptionId)).get()?.ids;
+  const allowed = parseAllowedIds(raw);
+  const active = listPaymentMethods(db, { activeOnly: true });
+  return allowed ? active.filter((m) => allowed.includes(m.id)) : active;
+}
+
+/**
+ * What to store for the methods the admin ticked: at least one has to be an active method. Everything active ticked
+ * is stored as null, so an account added later is offered too; any smaller choice stays fixed.
+ */
+export function normalizeAllowedIds(db: Db, ticked?: readonly string[]): { ok: true; value: string | null } | { ok: false } {
+  const active = listPaymentMethods(db, { activeOnly: true }).map((m) => m.id);
+  // Omitted means every active method, but there still has to be one.
+  const picked = ticked ? active.filter((id) => ticked.includes(id)) : active;
+  if (picked.length === 0) return { ok: false };
+  return { ok: true, value: picked.length === active.length ? null : JSON.stringify(picked) };
 }
 
 

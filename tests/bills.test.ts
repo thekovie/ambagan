@@ -9,7 +9,7 @@ import type { Db } from "@/server/db/client";
 import * as s from "@/server/db/schema";
 import { createSubscription, listSubscriptions, updateSubscription } from "@/server/subscriptions/service";
 import { reconcile } from "@/server/jobs/reconcile";
-import { createTestDb } from "./helpers/db";
+import { createTestDbWithMethod } from "./helpers/db";
 
 let db: Db;
 let admin: typeof s.users.$inferSelect;
@@ -26,7 +26,7 @@ const DUE = new Date("2026-10-20T15:59:59.999Z"); // the end of that day in Mani
 const uuid = () => crypto.randomUUID();
 
 beforeEach(() => {
-  db = createTestDb();
+  db = createTestDbWithMethod();
   const add = (email: string, name: string, role: "ADMIN" | "MEMBER" = "MEMBER", over: Partial<typeof s.users.$inferInsert> = {}) =>
     db.insert(s.users).values({ email, name, role, ...over }).returning().get();
   admin = add("admin@example.com", "Admin", "ADMIN");

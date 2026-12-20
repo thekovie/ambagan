@@ -21,6 +21,8 @@ export interface PaymentInput {
   transactionRef: string;
   transactionDate: Date;
   notes: string | null;
+  /** The ambag's revision the form was opened on; absent for a monthly statement or an older form. */
+  expectedRevision?: number | null;
 }
 
 const schema = z.object({

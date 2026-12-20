@@ -12,6 +12,8 @@ const SECRET_URL_HEADERS = [
 const nextConfig: NextConfig = {
   // Do not tell the world which framework is running.
   poweredByHeader: false,
+  // Version-skew protection; an empty build arg (a plain docker build) falls back to the build time.
+  deploymentId: process.env.NEXT_DEPLOYMENT_ID || String(Date.now()),
   // Self-contained server (.next/standalone) for the Docker image; the image copies static files and migrations next to it.
   output: "standalone",
   // Every route behind sign-in is per-user and dynamic, so the app does not use

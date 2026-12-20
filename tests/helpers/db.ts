@@ -2,11 +2,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { migrateDb, openDb, type Db } from "@/server/db/client";
+import { paymentMethods } from "@/server/db/schema";
 
 /** Fresh in-memory database with all migrations applied. */
 export function createTestDb(): Db {
   const db = openDb(":memory:");
   migrateDb(db);
+  return db;
+}
+
+/** A database where members can already pay somewhere: creating an ambag needs at least one active method. */
+export function createTestDbWithMethod(): Db {
+  const db = createTestDb();
+  db.insert(paymentMethods).values({ kind: "GCASH", label: "GCash", accountName: "Admin", accountNumber: "0917", isActive: true }).run();
   return db;
 }
 

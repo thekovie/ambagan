@@ -4,7 +4,7 @@ import { createBill } from "@/server/bills";
 import type { Db } from "@/server/db/client";
 import * as s from "@/server/db/schema";
 import { rotateShareLink, shareLinkPath, shareToken, verifyShareToken } from "@/server/share/token";
-import { createTestDb } from "./helpers/db";
+import { createTestDbWithMethod } from "./helpers/db";
 
 const SECRET = "a-test-secret-that-is-at-least-32-characters-long";
 const OTHER_SECRET = "a-different-secret-that-is-also-32-characters!!";
@@ -19,7 +19,7 @@ let anaStatement: typeof s.statements.$inferSelect;
 let titoStatement: typeof s.statements.$inferSelect;
 
 beforeEach(() => {
-  db = createTestDb();
+  db = createTestDbWithMethod();
   admin = db.insert(s.users).values({ email: "admin@example.com", name: "Admin", role: "ADMIN" }).returning().get();
   ana = db.insert(s.users).values({ email: "ana@example.com", name: "Ana" }).returning().get();
   tito = db.insert(s.users).values({ email: "guest-tito@guests.invalid", name: "Tito", isGuest: true }).returning().get();

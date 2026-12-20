@@ -43,6 +43,13 @@
       "when": 1797557972584,
       "tag": "0005_nice_moondragon",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797774879770,
+      "tag": "0006_condemned_tigra",
+      "breakpoints": true
     }
   ]
 }

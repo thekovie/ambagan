@@ -10,6 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
+import { MethodPicker, type PickableMethod } from "@/components/method-picker";
+import { FAILED_MESSAGE } from "@/lib/action-messages";
+import { guardAction } from "@/lib/stale-action";
 import { Textarea } from "@/components/ui/textarea";
 import { saveSubscriptionAction, type SubscriptionFormState } from "./actions";
 
@@ -25,6 +28,7 @@ export interface SubscriptionView {
   penaltyMinor: number;
   penaltyEveryDays: number;
   penaltyCapMinor: number | null;
+  methodIds: string[];
 }
 
 const pesos = (minor: number | null | undefined) => (minor ? (minor / 100).toFixed(2) : "");
@@ -45,8 +49,11 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   ) : null;
 }
 
-export function SubscriptionForm({ subscription }: { subscription?: SubscriptionView }) {
-  const [state, action, pending] = useActionState<SubscriptionFormState, FormData>(saveSubscriptionAction, {});
+const guardedSave = guardAction<SubscriptionFormState>(saveSubscriptionAction, () => ({ error: FAILED_MESSAGE }));
+
+export function SubscriptionForm({ subscription, methods }: { subscription?: SubscriptionView; methods: PickableMethod[] }) {
+  const [state, action, pending] = useActionState<SubscriptionFormState, FormData>(guardedSave, {});
+  const [methodIds, setMethodIds] = useState(() => subscription?.methodIds ?? methods.map((m) => m.id));
   // Ids are unique per form instance: the page renders one form per plan plus one for a new plan.
   const uid = useId();
   const isEdit = Boolean(subscription);
@@ -76,6 +83,8 @@ export function SubscriptionForm({ subscription }: { subscription?: Subscription
     // so echoing `typed` on error keeps the admin's input and success returns to the saved values.
     <form ref={formRef} action={action} className="flex flex-col gap-5">
       {subscription ? <input type="hidden" name="id" value={subscription.id} /> : null}
+      {/* With no active method there is nothing to pick: omitting the field keeps the saved choice. */}
+      {methods.length > 0 ? <input type="hidden" name="methods" value={JSON.stringify(methodIds)} /> : null}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-2">
           <Label htmlFor={id("name")}>Name</Label>
@@ -259,6 +268,8 @@ export function SubscriptionForm({ subscription }: { subscription?: Subscription
           Active: generate statements for this plan
         </label>
       </div>
+
+      <MethodPicker methods={methods} ticked={methodIds} onChange={setMethodIds} />
 
       {state.error ? (
         <p role="alert" className="text-sm font-semibold text-destructive">

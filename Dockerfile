@@ -12,7 +12,10 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --froze
 
 # ---- build: `pnpm build` also copies the OCR engine into public/ocr (prebuild) ----
 FROM base AS build
-ENV NEXT_TELEMETRY_DISABLED=1
+# Names this build, so a tab left open across a deploy reloads instead of calling an action the new server does not know.
+ARG NEXT_DEPLOYMENT_ID
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    NEXT_DEPLOYMENT_ID=$NEXT_DEPLOYMENT_ID
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN pnpm build

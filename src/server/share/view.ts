@@ -4,7 +4,7 @@ import { effectiveStatus } from "@/lib/statement-view";
 import { shareOf, type ShareView } from "@/server/bills";
 import type { Db } from "@/server/db/client";
 import { bills, payments, statements, users } from "@/server/db/schema";
-import { listPaymentMethods } from "@/server/payments/methods";
+import { listMethodsForStatement } from "@/server/payments/methods";
 
 type Statement = typeof statements.$inferSelect;
 type User = typeof users.$inferSelect;
@@ -52,7 +52,7 @@ export function getShareLinkView(db: Db, access: { statement: Statement; user: U
     status,
     share,
     payable: status === "UNPAID" || status === "OVERDUE",
-    methods: listPaymentMethods(db, { activeOnly: true }).map((m) => ({
+    methods: listMethodsForStatement(db, statement).map((m) => ({
       id: m.id,
       label: m.label,
       accountName: m.accountName,

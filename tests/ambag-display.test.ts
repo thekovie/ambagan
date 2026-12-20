@@ -6,7 +6,7 @@ import type { Db } from "@/server/db/client";
 import * as s from "@/server/db/schema";
 import { copyFor, type NotificationPayload } from "@/server/email/notification-copy";
 import { reconcile } from "@/server/jobs/reconcile";
-import { createTestDb } from "./helpers/db";
+import { createTestDbWithMethod } from "./helpers/db";
 
 const bill: NotificationPayload = {
   name: "Ana",
@@ -63,7 +63,7 @@ describe("the daily job and ambag statements", () => {
   const NOW = new Date("2026-10-05T04:00:00Z");
 
   beforeEach(() => {
-    db = createTestDb();
+    db = createTestDbWithMethod();
   });
 
   function setup() {

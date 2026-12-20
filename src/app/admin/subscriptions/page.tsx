@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { requireAdmin } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
+import { listMethodsForStatement, pickableMethods } from "@/server/payments/methods";
 import { listSubscriptions } from "@/server/subscriptions/service";
 import { SubscriptionForm } from "./subscription-form";
 
@@ -8,7 +9,9 @@ export const metadata: Metadata = { title: "Plans" };
 
 export default async function SubscriptionsPage() {
   await requireAdmin();
-  const plans = listSubscriptions(getDb());
+  const db = getDb();
+  const plans = listSubscriptions(db);
+  const methods = pickableMethods(db);
 
   return (
     <div className="flex flex-col gap-8">
@@ -45,7 +48,9 @@ export default async function SubscriptionsPage() {
                 penaltyMinor: plan.penaltyMinor,
                 penaltyEveryDays: plan.penaltyEveryDays,
                 penaltyCapMinor: plan.penaltyCapMinor,
+                methodIds: listMethodsForStatement(db, { billId: null, subscriptionId: plan.id }).map((m) => m.id),
               }}
+              methods={methods}
             />
           </section>
         ))}
@@ -54,7 +59,7 @@ export default async function SubscriptionsPage() {
           <h2 id="new-plan" className="font-display text-title">
             Add another plan
           </h2>
-          <SubscriptionForm />
+          <SubscriptionForm methods={methods} />
         </section>
       </div>
     </div>

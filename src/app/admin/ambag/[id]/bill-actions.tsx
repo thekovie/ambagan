@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { CopyField } from "@/components/copy-field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { FAILED_MESSAGE } from "@/lib/action-messages";
+import { guardAction } from "@/lib/stale-action";
 import { addGuestEmailAction, cancelBillAction, replaceLinkAction, sendRequestAction, type CancelBillState, type RequestState } from "../actions";
 
 function useCopy() {
@@ -41,6 +43,8 @@ interface ShareActionsProps {
 }
 
 /** Copy this person's link or a ready-made chat message, or replace the link if it went to the wrong chat. */
+const guardedCancel = guardAction<CancelBillState>(cancelBillAction, () => ({ error: FAILED_MESSAGE }));
+
 export function ShareActions({ billId, statementId, name, url, message, open, userId, email, isGuest }: ShareActionsProps) {
   const { copied, copy } = useCopy();
   const [state, replace] = useActionState<CancelBillState, FormData>(replaceLinkAction, {});
@@ -136,7 +140,7 @@ function RequestControls({ billId, statementId, name, userId, email, isGuest }: 
 
 /** Cancels the whole ambag, with a reason. Refused (and says why) if anyone has paid or reported paying. */
 export function CancelBillForm({ billId }: { billId: string }) {
-  const [state, action] = useActionState<CancelBillState, FormData>(cancelBillAction, {});
+  const [state, action] = useActionState<CancelBillState, FormData>(guardedCancel, {});
   return (
     <form action={action} className="flex flex-col gap-3">
       <input type="hidden" name="billId" value={billId} />

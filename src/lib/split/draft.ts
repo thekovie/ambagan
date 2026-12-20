@@ -1,6 +1,7 @@
 import { parsePesosToMinor } from "@/lib/money";
-import { parsePercentToBp } from "./compute";
-import type { ExtraKind, SplitMethod } from "./schema";
+import { pesosText } from "@/lib/ocr/apply-bill";
+import { formatBp, parsePercentToBp } from "./compute";
+import type { ExtraKind, SplitInput, SplitMethod } from "./schema";
 
 /** One person who is in the split, with whatever the admin has typed for them so far. */
 export interface DraftPerson {
@@ -125,4 +126,47 @@ export function buildItemsSplitInput(args: { people: DraftPerson[]; items: Draft
     input.receiptTotalMinor = receiptTotalMinor;
   }
   return { input };
+}
+
+/** What the builder's fields hold for a saved split: the inverse of `buildSplitInput` / `buildItemsSplitInput`. */
+export interface LoadedDraft {
+  method: SplitMethod;
+  totalText: string;
+  receiptText: string;
+  /** Everyone in the split, with what was typed for them (the fields their method doesn't use stay at the defaults). */
+  rows: Record<string, { shares: string; percent: string; amount: string }>;
+  items: DraftItem[];
+  extras: DraftExtra[];
+}
+
+const row = (over: Partial<LoadedDraft["rows"][string]> = {}) => ({ shares: "1", percent: "", amount: "", ...over });
+
+/** Reads a stored split back into the builder's text fields, so an ambag can be edited exactly as it was entered. */
+export function draftFromSplitInput(input: SplitInput): LoadedDraft {
+  const base = { method: input.method, totalText: "", receiptText: "", items: [], extras: [] };
+  switch (input.method) {
+    case "EQUAL":
+      return { ...base, totalText: pesosText(input.totalMinor), rows: Object.fromEntries(input.participants.map((id) => [id, row()])) };
+    case "SHARES":
+      return { ...base, totalText: pesosText(input.totalMinor), rows: Object.fromEntries(input.entries.map((e) => [e.userId, row({ shares: String(e.shares) })])) };
+    case "PERCENT":
+      return { ...base, totalText: pesosText(input.totalMinor), rows: Object.fromEntries(input.entries.map((e) => [e.userId, row({ percent: formatBp(e.bp) })])) };
+    case "EXACT":
+      return { ...base, totalText: pesosText(input.totalMinor), rows: Object.fromEntries(input.entries.map((e) => [e.userId, row({ amount: pesosText(e.amountMinor) })])) };
+    case "ITEMS":
+      return {
+        ...base,
+        receiptText: input.receiptTotalMinor ? pesosText(input.receiptTotalMinor) : "",
+        rows: Object.fromEntries(input.items.flatMap((i) => i.assignees).map((id) => [id, row()])),
+        items: input.items.map((i) => ({ id: i.id, label: i.label, priceText: pesosText(i.priceMinor), assignees: i.assignees })),
+        extras: input.extras.map((e) => ({
+          id: e.id,
+          kind: e.kind,
+          label: e.label ?? "",
+          mode: e.mode,
+          valueText: e.mode === "AMOUNT" ? pesosText(e.valueMinor) : formatBp(e.bp),
+          allocate: e.allocate,
+        })),
+      };
+  }
 }

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getDb } from "@/server/db/client";
 import { kickEmailQueue } from "@/server/email/worker";
-import { PAYMENT_ERRORS, parsePaymentFormData, refusalMessage, type PaymentFormState } from "@/server/payments/form-data";
+import { PAYMENT_ERRORS, changedState, parsePaymentFormData, refusalMessage, type PaymentFormState } from "@/server/payments/form-data";
 import { requireShareAccess } from "@/server/share/access";
 import { submitSharedPayment } from "@/server/share/report";
 
@@ -27,6 +27,7 @@ export async function submitSharedPaymentAction(token: string, _prev: PaymentFor
   const result = submitSharedPayment(getDb(), { token, input: parsed.value });
   if (!result.ok) {
     if (result.error === "INVALID_LINK") return { error: INVALID_LINK };
+    if (result.error === "STATEMENT_CHANGED") return changedState(result.outstandingMinor, result.revision);
     if (result.error === "DUPLICATE_REFERENCE") return { errors: { transactionRef: PAYMENT_ERRORS.DUPLICATE_REFERENCE } };
     return { error: refusalMessage(result.error, "reload") };
   }

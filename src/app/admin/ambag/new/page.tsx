@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdmin } from "@/server/auth/session";
 import { listParticipants } from "@/server/bills";
+import { pickableMethods } from "@/server/payments/methods";
 import { manilaDateKey } from "@/server/billing/period";
 import { getDb } from "@/server/db/client";
 import { BillBuilder } from "./bill-builder";
@@ -29,7 +30,7 @@ export default async function NewAmbagPage() {
         <h1 className="font-display text-display mt-2">New ambag</h1>
         <p className="mt-2 text-muted-foreground">You paid, the group chips in. Three quick steps.</p>
       </header>
-      <BillBuilder currentUserId={admin.id} billId={billId} defaultDueDate={defaultDueDate} people={people} />
+      <BillBuilder currentUserId={admin.id} billId={billId} defaultDueDate={defaultDueDate} people={people} methods={pickableMethods(getDb())} />
     </div>
   );
 }
