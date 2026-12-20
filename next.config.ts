@@ -1,10 +1,11 @@
 import type { NextConfig } from "next";
+import { META_CRAWLER_PATTERN } from "./src/lib/crawlers";
 
 // A URL that is itself a credential (a private share link, an invitation): it must never reach a search engine, a cache or another site.
+// X-Robots-Tag for these routes is a separate rule below, so Meta's preview crawlers can be exempted.
 const SECRET_URL_HEADERS = [
   // same-origin (not no-referrer): the link never reaches another site, but a form post without JavaScript still carries a real Origin.
   { key: "Referrer-Policy", value: "same-origin" },
-  { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
   { key: "Cache-Control", value: "private, no-store" },
 ];
 
@@ -39,6 +40,12 @@ const nextConfig: NextConfig = {
       },
       { source: "/s/:path*", headers: SECRET_URL_HEADERS },
       { source: "/invite/:path*", headers: SECRET_URL_HEADERS },
+      {
+        source: "/:prefix(s|invite)/:path*",
+        // Not for Meta's preview crawlers, which read noindex as a robots block and show no card (src/lib/crawlers.ts).
+        missing: [{ type: "header", key: "user-agent", value: `.*(${META_CRAWLER_PATTERN}).*` }],
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }],
+      },
     ];
   },
   turbopack: {
