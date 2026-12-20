@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { generateMetadata as rootMetadata } from "@/app/layout";
-import { metadata as inviteMetadata } from "@/app/(auth)/invite/[token]/page";
+import { generateMetadata as inviteMetadata } from "@/app/(auth)/invite/[token]/page";
 import { generateMetadata as shareMetadata } from "@/app/s/[token]/layout";
 import { config } from "@/proxy";
 // The installed Next exports the matcher helper under its older name; next/font only works inside the Next compiler.
 vi.mock("server-only", () => ({}));
-// The invite page only needs its static metadata here; keep its data and auth imports out.
+// The invite page only needs its metadata here; keep its data and auth imports out.
 vi.mock("@/server/auth/invitations", () => ({}));
 vi.mock("@/server/db/client", () => ({}));
 vi.mock("@/app/(auth)/invite/[token]/invite-accept", () => ({}));
@@ -22,7 +22,7 @@ describe("metadata", () => {
   });
 
   it.each([
-    ["invite", async () => inviteMetadata],
+    ["invite", inviteMetadata],
     ["share", shareMetadata],
   ])("%s does not replace the inherited openGraph/twitter and carries no name or amount", async (_n, get) => {
     const m = await get();
@@ -36,6 +36,13 @@ describe("metadata", () => {
     expect((await shareMetadata()).robots).toEqual({ index: false, follow: false, nocache: true });
     ua.value = "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)";
     expect((await shareMetadata()).robots).toBeNull();
+  });
+
+  it("invite pages inherit the root noindex except for Meta's preview crawler", async () => {
+    ua.value = "Mozilla/5.0 (compatible; Googlebot/2.1)";
+    expect(await inviteMetadata()).not.toHaveProperty("robots");
+    ua.value = "facebookexternalhit/1.1";
+    expect((await inviteMetadata()).robots).toBeNull();
   });
 });
 
