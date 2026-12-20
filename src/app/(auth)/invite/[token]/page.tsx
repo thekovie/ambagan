@@ -1,14 +1,20 @@
 import { Button } from "@/components/ui/button";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
+import { isMetaCrawler } from "@/lib/crawlers";
 import { findInvitation } from "@/server/auth/invitations";
 import { getDb } from "@/server/db/client";
 import { InviteAccept } from "./invite-accept";
 
-export const metadata: Metadata = {
-  title: "You're invited",
-  description: "You've been invited to ambagan, where friends split shared bills.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: "You're invited",
+    description: "You've been invited to ambagan, where friends split shared bills.",
+    // null clears the root layout's noindex for Meta's crawler, which reads it as a block and shows no card.
+    ...(isMetaCrawler((await headers()).get("user-agent")) && { robots: null }),
+  };
+}
 
 export default async function InvitePage({ params }: PageProps<"/invite/[token]">) {
   const { token } = await params;

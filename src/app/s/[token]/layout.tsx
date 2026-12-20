@@ -1,15 +1,21 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { Wordmark } from "@/components/brand/wordmark";
+import { isMetaCrawler } from "@/lib/crawlers";
 
 // A private link is for one person: keep it out of search engines and never leak it in a Referer header.
-export const metadata: Metadata = {
-  title: "Your ambag",
-  // Generic on purpose: chat apps store link previews, so no name, amount or bill title goes in them.
-  description: "Your share of a bill on ambagan, and how to pay it.",
-  robots: { index: false, follow: false, nocache: true },
-  referrer: "same-origin",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const userAgent = (await headers()).get("user-agent");
+  return {
+    title: "Your ambag",
+    // Generic on purpose: chat apps store link previews, so no name, amount or bill title goes in them.
+    description: "Your share of a bill on ambagan, and how to pay it.",
+    // null clears the root layout's noindex too: Meta reads any noindex as a block and shows no card.
+    robots: isMetaCrawler(userAgent) ? null : { index: false, follow: false, nocache: true },
+    referrer: "same-origin",
+  };
+}
 
 /** The shell for private-link pages: just the wordmark and one centred column. No sign-in, no navigation. */
 export default function ShareLayout({ children }: { children: ReactNode }) {
