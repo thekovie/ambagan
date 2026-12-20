@@ -43,6 +43,8 @@ export interface Participant {
   email: string | null;
   isGuest: boolean;
   isAdmin: boolean;
+  /** Deactivated since they were put in an ambag being edited: listed so they aren't silently dropped. */
+  inactive?: boolean;
 }
 
 /** Everyone who can be put in a bill: active members first, then guests, each group in the order they were added. */

@@ -5,16 +5,20 @@ import { useActionState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { FAILED_MESSAGE } from "@/lib/action-messages";
+import { guardAction } from "@/lib/stale-action";
 import { addGuestInlineAction, type AddGuestState } from "./actions";
 
 export type AddedGuest = NonNullable<AddGuestState["guest"]>;
+
+const guardedAdd = guardAction<AddGuestState>(addGuestInlineAction, () => ({ error: FAILED_MESSAGE }));
 
 /**
  * Adds a friend who has no account, without leaving the builder. It is a separate form (not nested inside the
  * builder's), and hands the new person back so they are put in the split straight away.
  */
 export function GuestForm({ onAdded }: { onAdded?: (guest: AddedGuest) => void }) {
-  const [state, action, pending] = useActionState<AddGuestState, FormData>(addGuestInlineAction, {});
+  const [state, action, pending] = useActionState<AddGuestState, FormData>(guardedAdd, {});
   const formRef = useRef<HTMLFormElement>(null);
   const seen = useRef<AddedGuest | undefined>(undefined);
 

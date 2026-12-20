@@ -22,8 +22,13 @@ export const LAST_STEP = STEPS.length - 1;
  * Why the admin cannot move past this step yet, or null when they can. The last step is never blocked here: its own
  * summary says what is missing, and the server checks everything again on save.
  */
-export function stepBlocker(step: number, state: { title: string; includedCount: number; method: string; totalText: string }): string | null {
+export function stepBlocker(
+  step: number,
+  state: { title: string; includedCount: number; method: string; totalText: string; methodsAvailable?: number; methodsTicked?: number },
+): string | null {
   if (step === 0 && state.title.trim().length === 0) return "Say what it was for.";
+  if (step === 0 && state.methodsAvailable === 0) return "Add a payment method in Settings first.";
+  if (step === 0 && state.methodsTicked === 0) return "Pick at least one way for friends to pay you back.";
   if (step === 0) return totalProblem(state.method, state.totalText);
   if (step === 1 && state.includedCount === 0) return "Choose who's in.";
   return null;

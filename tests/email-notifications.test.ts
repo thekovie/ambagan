@@ -42,6 +42,7 @@ describe("copyFor", () => {
 
   it.each([
     ["SOA_GENERATED", "Your Spotify statement for October 2026: ₱75.50"],
+    ["BILL_UPDATED", "Your ambag for Spotify changed: ₱75.50"],
     ["DUE_TOMORROW", "Due tomorrow: Spotify October 2026 (₱75.50)"],
     ["DUE_TODAY", "Due today: Spotify October 2026 (₱75.50)"],
     ["OVERDUE", "Overdue: Spotify October 2026 (₱75.50)"],

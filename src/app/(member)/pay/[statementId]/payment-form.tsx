@@ -2,8 +2,8 @@
 
 import { ScanLine, Send, TriangleAlert } from "lucide-react";
 import Link from "next/link";
-import { unstable_rethrow } from "next/navigation";
-import { useActionState, useId, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { ReceiptScanner } from "@/components/receipt-scanner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,9 @@ import { formatMinor, parsePesosToMinor } from "@/lib/money";
 import { useFocusFirstError } from "@/lib/use-focus-first-error";
 import { applyReceipt, detectedFields, type DetectedField } from "@/lib/ocr/apply";
 import type { ParsedReceipt } from "@/lib/ocr/parse";
+import { guardAction } from "@/lib/stale-action";
 import { cn } from "@/lib/utils";
+import type { EditStatus } from "@/server/bills";
 import type { PaymentFormState } from "@/server/payments/form-data";
 
 export interface MethodOption {
@@ -36,7 +38,13 @@ interface PaymentFormProps {
   defaultDate: string;
   /** Where to look to see whether a report that threw actually went through: the member's History, or a reload on the private link. */
   uncertain: "history" | "reload";
+  /** The ambag's edit state when the page rendered, and where to ask again. Absent for a monthly statement, which is never edited. */
+  edit: EditStatus;
+  statusUrl?: string;
 }
+
+const POLL_LOCKED_MS = 15_000;
+const POLL_IDLE_MS = 30_000;
 
 const APPS = ["GCash", "Maya", "MariBank", "GoTyme", "BPI", "BDO", "UnionBank", "Landbank", "Other"];
 
@@ -63,17 +71,13 @@ const CHECK_LINE = {
   reload: "Reload this page to see whether it went through before sending again.",
 } as const;
 
-export function PaymentForm({ action: submit, statementId, currency, outstandingMinor, methods, defaultDate, uncertain }: PaymentFormProps) {
+export function PaymentForm({ action: submit, statementId, currency, outstandingMinor, methods, defaultDate, uncertain, edit, statusUrl }: PaymentFormProps) {
   // A thrown action would unmount the form into the error boundary and lose every field, and the payment may have been
   // saved: keep the form and say the outcome is unknown. A redirect() (the success path) must still navigate.
-  const guarded: PaymentFormAction = async (prev, formData) => {
-    try {
-      return await submit(prev, formData);
-    } catch (e) {
-      unstable_rethrow(e);
-      return { error: `We couldn't confirm your payment was sent. Your details are still here. ${CHECK_LINE[uncertain]}`, ...(uncertain === "history" ? { showHistoryLink: true as const } : {}) };
-    }
-  };
+  const guarded = guardAction<PaymentFormState>(submit, () => ({
+    error: `We couldn't confirm your payment was sent. Your details are still here. ${CHECK_LINE[uncertain]}`,
+    ...(uncertain === "history" ? { showHistoryLink: true as const } : {}),
+  }));
   const [state, action, pending] = useActionState<PaymentFormState, FormData>(guarded, {});
   const formRef = useFocusFirstError(state);
   const uid = useId();
@@ -103,12 +107,65 @@ export function PaymentForm({ action: submit, statementId, currency, outstanding
     setDetected(detectedFields(parsed, APPS));
   };
 
+  // While the admin edits, sending is paused. Ask now and then (sooner while paused, and only while the tab is showing):
+  // when an edit starts, ends or moves the amount, fetch fresh props so the banner, Send and the amount follow.
+  const router = useRouter();
+  const [editing, setEditing] = useState(edit);
+  const [seenEdit, setSeenEdit] = useState(edit);
+  if (edit !== seenEdit) {
+    setSeenEdit(edit);
+    setEditing(edit);
+  }
+  const { locked, revision: editRevision } = editing;
+  useEffect(() => {
+    if (!statusUrl) return;
+    const ask = async () => {
+      if (document.visibilityState !== "visible") return;
+      const res = await fetch(statusUrl, { cache: "no-store" }).catch(() => null);
+      const next = res?.ok ? ((await res.json().catch(() => null)) as EditStatus | null) : null;
+      if (!next) return;
+      setEditing(next);
+      if (next.locked !== locked || next.revision !== editRevision) router.refresh();
+    };
+    const timer = setInterval(ask, locked ? POLL_LOCKED_MS : POLL_IDLE_MS);
+    document.addEventListener("visibilitychange", ask);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", ask);
+    };
+  }, [locked, editRevision, statusUrl, router]);
+
+  // New amount or methods arrived (the admin saved): follow them unless the member already typed their own amount.
+  const [seenAmount, setSeenAmount] = useState(outstandingMinor);
+  // A refusal's numbers hold only until the page itself carries a newer revision (a second edit).
+  const refusal = state.fresh && state.fresh.revision >= editing.revision ? state.fresh : null;
+  const freshMinor = refusal?.amountMinor ?? outstandingMinor;
+  if (freshMinor !== seenAmount) {
+    setSeenAmount(freshMinor);
+    if (parsePesosToMinor(fields.amount) === seenAmount) setFields((c) => ({ ...c, amount: (freshMinor / 100).toFixed(2) }));
+  }
+  // The statement card above is server-rendered: after a refusal, fetch it again so it shows the new amount too.
+  useEffect(() => {
+    if (state.fresh) router.refresh();
+  }, [state.fresh, router]);
+  // The refusal names the new amount: bring it into view (the form top can leave it below the fold on a phone).
+  const refusalRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!state.fresh) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    refusalRef.current?.focus({ preventScroll: true });
+    refusalRef.current?.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
+  }, [state.fresh]);
+  if (fields.destination && !methods.some((m) => m.id === fields.destination)) setFields((c) => ({ ...c, destination: methods[0]?.id ?? "" }));
+  const revision = refusal?.revision ?? editing.revision;
   const typedMinor = parsePesosToMinor(fields.amount);
-  const amountDiffers = typedMinor !== null && typedMinor !== outstandingMinor;
+  const shownMinor = freshMinor;
+  const amountDiffers = typedMinor !== null && typedMinor !== shownMinor;
 
   return (
     <form ref={formRef} action={action} className="flex flex-col gap-7">
       <input type="hidden" name="statementId" value={statementId} />
+      <input type="hidden" name="expectedRevision" value={revision} />
 
       <ReceiptScanner knownApps={APPS} onDetected={onDetected} />
 
@@ -217,7 +274,7 @@ export function PaymentForm({ action: submit, statementId, currency, outstanding
           {amountDiffers ? (
             <p id={id("amount-hint")} className="flex items-start gap-2 text-sm text-muted-foreground">
               <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              This differs from the {formatMinor(outstandingMinor, currency)} due. You can still send it; the admin will review.
+              This differs from the {formatMinor(shownMinor, currency)} due. You can still send it; the admin will review.
             </p>
           ) : null}
           <FromReceipt show={detected.includes("amount")} />
@@ -260,8 +317,8 @@ export function PaymentForm({ action: submit, statementId, currency, outstanding
         </details>
       </div>
 
-      {state.error ? (
-        <p role="alert" className="text-sm font-semibold text-destructive">
+      {state.error && (!state.fresh || refusal) ? (
+        <p ref={refusalRef} tabIndex={-1} role="alert" className="text-sm font-semibold text-destructive outline-none">
           {state.error}
           {state.showHistoryLink ? (
             <>
@@ -275,7 +332,8 @@ export function PaymentForm({ action: submit, statementId, currency, outstanding
       ) : null}
 
       <div className="flex flex-col gap-3">
-        <Button type="submit" variant="candy" size="lg" disabled={pending} className="w-full sm:w-auto">
+        {editing.locked ? <p className="text-sm font-semibold">Sending is paused while {editing.by} updates this ambag.</p> : null}
+        <Button type="submit" variant="candy" size="lg" disabled={pending || editing.locked} className="w-full sm:w-auto">
           <Send data-icon="inline-start" />
           {pending ? "Sending…" : "Send for checking"}
         </Button>

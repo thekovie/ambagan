@@ -173,7 +173,7 @@ export function queueTestEmail(db: Db, to: Recipient, now: Date): string {
  */
 export function notifyStatementEvent(
   db: Db,
-  args: { type: "SOA_GENERATED" | "DUE_TOMORROW" | "DUE_TODAY" | "OVERDUE"; statement: Statement; dedupeKey: string; now: Date },
+  args: { type: "SOA_GENERATED" | "DUE_TOMORROW" | "DUE_TODAY" | "OVERDUE" | "BILL_UPDATED"; statement: Statement; dedupeKey: string; now: Date },
 ): boolean {
   const { type, statement, dedupeKey, now } = args;
   const member = activeUser(db, statement.userId);

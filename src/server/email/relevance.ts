@@ -3,7 +3,7 @@ import type { Db } from "@/server/db/client";
 import { statements, users } from "@/server/db/schema";
 import type { QueuedEmail } from "./queue";
 
-const REMINDERS = ["SOA_GENERATED", "DUE_TOMORROW", "DUE_TODAY", "OVERDUE"];
+const REMINDERS = ["SOA_GENERATED", "DUE_TOMORROW", "DUE_TODAY", "OVERDUE", "BILL_UPDATED"];
 const DIRECT_OR_TEST = ["TEST", "LOGIN", "INVITATION"];
 
 /**

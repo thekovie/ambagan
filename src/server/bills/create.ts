@@ -9,9 +9,10 @@ import type { Statement } from "@/server/billing/statements";
 import type { Db } from "@/server/db/client";
 import { bills, statements, users } from "@/server/db/schema";
 import { notifyStatementEvent } from "@/server/email/notify";
+import { normalizeAllowedIds } from "@/server/payments/methods";
 import { ensureOneOffPlan } from "./one-off-plan";
 
-type Bill = typeof bills.$inferSelect;
+export type Bill = typeof bills.$inferSelect;
 
 const asDb = (tx: unknown) => tx as Db;
 
@@ -30,6 +31,8 @@ export interface CreateBillInput {
   dueDate: string;
   /** The split exactly as the builder produced it; validated and recomputed here, never trusted. */
   split: unknown;
+  /** The payment methods members may use; omitted = every active method. */
+  allowedMethodIds?: string[];
   actorId: string;
   now?: Date;
   /** Test seam for forcing reference collisions. */
@@ -49,6 +52,7 @@ export type CreateBillResult =
         | "INVALID_DUE_DATE"
         | "DUE_IN_PAST"
         | "BILL_CANCELLED"
+        | "NO_METHOD"
         | "UNKNOWN_PARTICIPANT"
         | "NOBODY_TO_COLLECT_FROM";
     }
@@ -81,13 +85,9 @@ export function createBill(db: Db, input: CreateBillInput): CreateBillResult {
   const already = billWithStatements(db, input.billId);
   if (already) return already.bill.cancelledAt ? { ok: false, error: "BILL_CANCELLED" } : { ok: true, created: false, ...already };
 
-  const title = cleanDisplayName(input.title);
-  if (title.length === 0) return { ok: false, error: "TITLE_REQUIRED" };
-  if (title.length > MAX_TITLE_LENGTH) return { ok: false, error: "TITLE_TOO_LONG" };
-  const note = (input.note ? cleanFreeText(input.note) : "") || null;
-  if (note && note.length > MAX_NOTE_LENGTH) return { ok: false, error: "NOTE_TOO_LONG" };
-  const dueAt = endOfManilaDay(input.dueDate);
-  if (!dueAt) return { ok: false, error: "INVALID_DUE_DATE" };
+  const fields = cleanBillFields(input);
+  if (!fields.ok) return fields;
+  const { title, note, dueAt } = fields;
   if (input.dueDate < manilaDateKey(now)) return { ok: false, error: "DUE_IN_PAST" };
 
   const outcome = computeSplit(input.split, input.billId);
@@ -116,6 +116,9 @@ export function createBill(db: Db, input: CreateBillInput): CreateBillResult {
     if (!isActiveAdmin(t, input.actorId)) return { ok: false, error: "FORBIDDEN" };
     if (!everyoneIsActive(t)) return { ok: false, error: "UNKNOWN_PARTICIPANT" };
 
+    const methods = normalizeAllowedIds(t, input.allowedMethodIds);
+    if (!methods.ok) return { ok: false, error: "NO_METHOD" };
+
     const plan = ensureOneOffPlan(t);
     const period = periodOf(now);
     const bill = t
@@ -131,6 +134,7 @@ export function createBill(db: Db, input: CreateBillInput): CreateBillResult {
         splitResult: result,
         engineVersion: result.engine,
         dueAt,
+        allowedMethodIds: methods.value,
         createdBy: input.actorId,
         createdAt: now,
       })
@@ -159,7 +163,21 @@ export function createBill(db: Db, input: CreateBillInput): CreateBillResult {
   }, { behavior: "immediate" });
 }
 
-function insertShareStatement(
+/** The title, note and due day, cleaned and checked the same way whether the ambag is made or edited. */
+export function cleanBillFields(input: { title: string; note?: string | null; dueDate: string }):
+  | { ok: true; title: string; note: string | null; dueAt: Date }
+  | { ok: false; error: "TITLE_REQUIRED" | "TITLE_TOO_LONG" | "NOTE_TOO_LONG" | "INVALID_DUE_DATE" } {
+  const title = cleanDisplayName(input.title);
+  if (title.length === 0) return { ok: false, error: "TITLE_REQUIRED" };
+  if (title.length > MAX_TITLE_LENGTH) return { ok: false, error: "TITLE_TOO_LONG" };
+  const note = (input.note ? cleanFreeText(input.note) : "") || null;
+  if (note && note.length > MAX_NOTE_LENGTH) return { ok: false, error: "NOTE_TOO_LONG" };
+  const dueAt = endOfManilaDay(input.dueDate);
+  if (!dueAt) return { ok: false, error: "INVALID_DUE_DATE" };
+  return { ok: true, title, note, dueAt };
+}
+
+export function insertShareStatement(
   t: Db,
   args: { plan: { id: string; refPrefix: string }; period: string; bill: Bill; userId: string; amountMinor: number; now: Date; suffix: () => string },
 ): Statement {

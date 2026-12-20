@@ -16,6 +16,8 @@ export interface SubscriptionInput {
   penaltyEveryDays: number;
   /** The most one late statement can be penalised; null = no limit. */
   penaltyCapMinor: number | null;
+  /** The payment methods members may use for this plan; omitted = leave as saved (new plans: every active method). */
+  methodIds?: string[];
 }
 
 export type SubscriptionUpdate = Omit<SubscriptionInput, "refPrefix">;

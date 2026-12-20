@@ -12,6 +12,7 @@ export const NOTIFICATION_TYPES = [
   "PAYMENT_DECLINED",
   "ADMIN_DUPLICATE_ATTEMPT",
   "PAYMENT_DETAILS_CHANGED",
+  "BILL_UPDATED",
   "TEST",
 ] as const satisfies readonly EmailType[];
 
@@ -195,6 +196,14 @@ export function copyFor(type: NotificationType, p: NotificationPayload): Notific
         ],
         facts: [],
         cta: { label: "See where to pay", path: "/dashboard" },
+      };
+    case "BILL_UPDATED":
+      return {
+        subject: `Your ambag for ${p.subscription} changed: ${p.amount}`,
+        heading: "Your ambag was updated",
+        body: [`${p.subscription} was edited. Your share is now ${p.amount}, due ${p.dueDate}.`],
+        facts,
+        cta: { label: "See your share", path: statementPath },
       };
     case "TEST":
       return {

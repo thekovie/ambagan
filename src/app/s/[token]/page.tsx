@@ -1,12 +1,14 @@
 import { CircleCheck, Hourglass, TriangleAlert } from "lucide-react";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
+import { EditLockBanner } from "@/app/(member)/pay/[statementId]/edit-lock-banner";
 import { PaymentForm } from "@/app/(member)/pay/[statementId]/payment-form";
 import { PaymentMethodsList } from "@/components/payment-methods-list";
 import { ShareBreakdown } from "@/components/share-breakdown";
 import { Sticker } from "@/components/sticker";
 import { toLocalInputValue } from "@/lib/dates";
 import { stickerProps } from "@/lib/statement-view";
+import { editStatusFor } from "@/server/bills";
 import { getDb } from "@/server/db/client";
 import { requireShareAccess } from "@/server/share/access";
 import { getShareLinkView } from "@/server/share/view";
@@ -44,6 +46,7 @@ export default async function SharePage({ params, searchParams }: PageProps<"/s/
   const { sent } = await searchParams;
   const firstName = access.user.name?.trim().split(/\s+/)[0];
   const { share, status, latestPayment } = view;
+  const edit = editStatusFor(getDb(), view.statement, now);
   const declined = latestPayment?.status === "DECLINED" && view.payable;
 
   return (
@@ -52,6 +55,8 @@ export default async function SharePage({ params, searchParams }: PageProps<"/s/
         <p className="text-muted-foreground">{firstName ? `Hi ${firstName}, here's your ambag` : "Your ambag"}</p>
         <h1 className="font-display text-display mt-1">{share.title}</h1>
       </header>
+
+      {view.payable && view.methods.length > 0 ? <EditLockBanner edit={edit} /> : null}
 
       <Sticker {...stickerProps(view.statement, now)} />
 
@@ -93,6 +98,8 @@ export default async function SharePage({ params, searchParams }: PageProps<"/s/
               <PaymentForm
                 action={submitSharedPaymentAction.bind(null, token)}
                 uncertain="reload"
+                edit={edit}
+                statusUrl={`/api/s/${token}/edit-status`}
                 statementId={view.statement.id}
                 currency={view.statement.currency}
                 outstandingMinor={view.statement.outstandingMinor}

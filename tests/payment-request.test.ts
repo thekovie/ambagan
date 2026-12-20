@@ -5,7 +5,7 @@ import { sendPaymentRequest } from "@/server/bills/request";
 import type { Db } from "@/server/db/client";
 import * as s from "@/server/db/schema";
 import { addGuest, setGuestEmail } from "@/server/members/guests";
-import { createTestDb } from "./helpers/db";
+import { createTestDbWithMethod } from "./helpers/db";
 
 let db: Db;
 let admin: typeof s.users.$inferSelect;
@@ -17,7 +17,7 @@ let anaShare: typeof s.statements.$inferSelect;
 const NOW = new Date("2026-10-05T04:00:00Z");
 
 beforeEach(() => {
-  db = createTestDb();
+  db = createTestDbWithMethod();
   admin = db.insert(s.users).values({ email: "admin@example.com", name: "Admin", role: "ADMIN" }).returning().get();
   ana = db.insert(s.users).values({ email: "ana@example.com", name: "Ana" }).returning().get();
   const guest = addGuest(db, { name: "Tito Boy", actorId: admin.id });

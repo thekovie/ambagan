@@ -8,8 +8,10 @@ import { effectiveStatus, stickerProps } from "@/lib/statement-view";
 import { requireUser } from "@/server/auth/session";
 import { getStatementForUser } from "@/server/billing/statements";
 import { getDb } from "@/server/db/client";
-import { listPaymentMethods } from "@/server/payments/methods";
+import { listMethodsForStatement } from "@/server/payments/methods";
 import { submitPaymentAction } from "./actions";
+import { editStatusFor } from "@/server/bills";
+import { EditLockBanner } from "./edit-lock-banner";
 import { PaymentForm } from "./payment-form";
 
 export const metadata: Metadata = { title: "Report a payment" };
@@ -23,7 +25,8 @@ export default async function PayPage({ params }: PageProps<"/pay/[statementId]"
 
   const shown = effectiveStatus(statement);
   const payable = shown === "UNPAID" || shown === "OVERDUE";
-  const methods = listPaymentMethods(db, { activeOnly: true });
+  const methods = listMethodsForStatement(db, statement);
+  const edit = editStatusFor(db, statement);
 
   return (
     <div className="flex max-w-2xl flex-col gap-6">
@@ -33,6 +36,8 @@ export default async function PayPage({ params }: PageProps<"/pay/[statementId]"
         </Link>
         <h1 className="font-display mt-2 text-display">Report your payment</h1>
       </header>
+
+      {payable && methods.length > 0 ? <EditLockBanner edit={edit} /> : null}
 
       <Sticker compact {...stickerProps(statement)} />
 
@@ -68,6 +73,8 @@ export default async function PayPage({ params }: PageProps<"/pay/[statementId]"
               outstandingMinor={statement.outstandingMinor}
               action={submitPaymentAction}
               uncertain="history"
+              edit={edit}
+              statusUrl={statement.billId ? `/api/statements/${statement.id}/edit-status` : undefined}
               methods={methods.map((m) => ({ id: m.id, label: m.label, accountName: m.accountName }))}
               defaultDate={toLocalInputValue(new Date())}
             />

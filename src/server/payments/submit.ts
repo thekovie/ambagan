@@ -2,8 +2,9 @@ import { and, eq, ne } from "drizzle-orm";
 import { recordAudit } from "@/server/audit";
 import { notifyDuplicateAttempt, notifyPaymentSubmitted } from "@/server/email/notify";
 import type { Db } from "@/server/db/client";
-import { paymentMethods, payments, statements } from "@/server/db/schema";
+import { bills, payments, statements } from "@/server/db/schema";
 import { normalizeReference, type PaymentInput } from "./form";
+import { listMethodsForStatement } from "./methods";
 
 export type Payment = typeof payments.$inferSelect;
 
@@ -14,7 +15,9 @@ export type SubmitResult =
       /** False when the member reported a different amount than is outstanding. */
       amountMatches: boolean;
     }
-  | { ok: false; error: "NOT_FOUND" | "NOT_PAYABLE" | "INVALID_DESTINATION" | "DUPLICATE_REFERENCE" };
+  | { ok: false; error: "NOT_FOUND" | "NOT_PAYABLE" | "BEING_EDITED" | "INVALID_DESTINATION" | "DUPLICATE_REFERENCE" }
+  /** The ambag was edited since the form opened: `outstandingMinor` and `revision` are what it is now. */
+  | { ok: false; error: "STATEMENT_CHANGED"; outstandingMinor: number; revision: number };
 
 const asDb = (tx: unknown) => tx as Db;
 
@@ -40,11 +43,14 @@ export function submitPayment(db: Db, args: { userId: string; input: PaymentInpu
     if (!statement) return { ok: false, error: "NOT_FOUND" };
     if (statement.status !== "UNPAID" && statement.status !== "OVERDUE") return { ok: false, error: "NOT_PAYABLE" };
 
-    const destination = t
-      .select({ id: paymentMethods.id, label: paymentMethods.label })
-      .from(paymentMethods)
-      .where(and(eq(paymentMethods.id, input.destinationMethodId), eq(paymentMethods.isActive, true)))
-      .get();
+    // An ambag being edited right now, or edited since this form opened, can't take a payment for the old amount.
+    const bill = statement.billId ? t.select().from(bills).where(eq(bills.id, statement.billId)).get() : undefined;
+    if (bill?.editingUntil && bill.editingUntil > now) return { ok: false, error: "BEING_EDITED" };
+    if (bill && input.expectedRevision != null && input.expectedRevision !== bill.revision) {
+      return { ok: false, error: "STATEMENT_CHANGED", outstandingMinor: statement.outstandingMinor, revision: bill.revision };
+    }
+
+    const destination = listMethodsForStatement(t, statement).find((m) => m.id === input.destinationMethodId);
     if (!destination) return { ok: false, error: "INVALID_DESTINATION" };
 
     const transactionRefNorm = normalizeReference(input.transactionRef);

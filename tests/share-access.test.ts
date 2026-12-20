@@ -5,7 +5,7 @@ import type { Db } from "@/server/db/client";
 import * as s from "@/server/db/schema";
 import { checkShareAccess } from "@/server/share/check";
 import { shareToken, verifyShareToken } from "@/server/share/token";
-import { createTestDb } from "./helpers/db";
+import { createTestDbWithMethod } from "./helpers/db";
 
 const SECRET = "a-test-secret-that-is-at-least-32-characters-long";
 const NOW = new Date("2026-10-05T04:00:00Z");
@@ -14,7 +14,7 @@ let db: Db;
 let token: string;
 
 beforeEach(() => {
-  db = createTestDb();
+  db = createTestDbWithMethod();
   const admin = db.insert(s.users).values({ email: "admin@example.com", name: "Admin", role: "ADMIN" }).returning().get();
   const ana = db.insert(s.users).values({ email: "ana@example.com", name: "Ana" }).returning().get();
   const result = createBill(db, { billId: crypto.randomUUID(), title: "Dinner", dueDate: "2026-10-20", split: { v: 1, method: "EQUAL", totalMinor: 20000, participants: [admin.id, ana.id] }, actorId: admin.id, now: NOW });

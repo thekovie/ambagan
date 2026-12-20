@@ -1,4 +1,4 @@
-import { CircleCheck } from "lucide-react";
+import { CircleCheck, Info, Pencil } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -10,7 +10,7 @@ import { formatMinor } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { requireAdmin } from "@/server/auth/session";
 import { isPlaceholderEmail } from "@/lib/guest";
-import { getBillDetail } from "@/server/bills";
+import { findEditBlocker, getBillDetail } from "@/server/bills";
 import { getDb } from "@/server/db/client";
 import { shareLinkPath } from "@/server/share/token";
 import { CancelBillForm, ShareActions } from "./bill-actions";
@@ -28,7 +28,7 @@ const HOW: Record<string, string> = {
 export default async function AmbagDetailPage({ params, searchParams }: PageProps<"/admin/ambag/[id]">) {
   await requireAdmin();
   const { id } = await params;
-  const { created } = await searchParams;
+  const { created, updated } = await searchParams;
   const detail = getBillDetail(getDb(), id);
   if (!detail) notFound();
 
@@ -37,6 +37,10 @@ export default async function AmbagDetailPage({ params, searchParams }: PageProp
   const money = (minor: number) => formatMinor(minor, bill.currency);
   const collectedMinor = rows.filter((r) => r.status === "PAID").reduce((sum, r) => sum + r.amountMinor, 0);
   const owedMinor = rows.reduce((sum, r) => sum + r.outstandingMinor, 0);
+  const blocker = bill.cancelledAt ? null : findEditBlocker(getDb(), bill.id);
+  // People taken out in an edit sort last; in a cancelled ambag every row is cancelled, so none count as removed.
+  const isRemoved = (status: string) => !bill.cancelledAt && status === "CANCELLED";
+  const shown = [...rows].sort((a, b) => Number(isRemoved(a.status)) - Number(isRemoved(b.status)));
 
   return (
     <div className="flex flex-col gap-6">
@@ -44,7 +48,14 @@ export default async function AmbagDetailPage({ params, searchParams }: PageProp
         <Link href="/admin/ambag" className="inline-flex min-h-11 items-center text-sm font-semibold text-muted-foreground underline underline-offset-4">
           All ambag
         </Link>
-        <h1 className="font-display text-display mt-2">{bill.title}</h1>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+          <h1 className="font-display text-display">{bill.title}</h1>
+          {bill.cancelledAt || blocker ? null : (
+            <Link href={`/admin/ambag/${bill.id}/edit`} className={cn(buttonVariants({ variant: "secondary" }))}>
+              <Pencil data-icon="inline-start" /> Edit
+            </Link>
+          )}
+        </div>
         <p className="mt-2 text-muted-foreground">
           {money(bill.totalMinor)} · {HOW[bill.splitMethod]} · due {formatDate(bill.dueAt)}
           {bill.cancelledAt ? " · Cancelled" : ""}
@@ -59,6 +70,20 @@ export default async function AmbagDetailPage({ params, searchParams }: PageProp
         <p role="status" className="flex items-start gap-3 rounded-2xl bg-st-mint p-4 font-semibold text-st-ink">
           <CircleCheck className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
           Created. Friends with an email are being emailed. For everyone else, copy their link or message below and send it however you like.
+        </p>
+      ) : null}
+
+      {updated === "1" ? (
+        <p role="status" className="flex items-start gap-3 rounded-2xl bg-st-mint p-4 font-semibold text-st-ink">
+          <CircleCheck className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+          Saved. Friends whose amount or due date changed are being emailed. Their links stay the same.
+        </p>
+      ) : null}
+
+      {blocker ? (
+        <p role="note" className="flex items-start gap-3 rounded-2xl bg-secondary p-4 font-semibold">
+          <Info className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+          {blocker.name} reported a payment, so this can&apos;t be edited.
         </p>
       ) : null}
 
@@ -80,10 +105,23 @@ export default async function AmbagDetailPage({ params, searchParams }: PageProp
         </h2>
         {rows.length === 0 ? <p className="text-muted-foreground">Nobody to collect from: only your own share is in this one.</p> : null}
         <ul className="flex flex-col gap-3">
-          {rows.map((row) => {
+          {shown.map((row) => {
             const url = `${appUrl}${shareLinkPath(row)}`;
             const first = row.memberName.split(/\s+/)[0];
             const message = `Hi ${first}! Your ambag for ${bill.title} is ${money(row.amountMinor)}, due ${formatDate(bill.dueAt)}. See how it was split and how to pay: ${url}`;
+            if (isRemoved(row.status)) {
+              return (
+                <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-dashed border-input p-4 text-muted-foreground sm:p-5">
+                  <div className="flex flex-col">
+                    <span className="font-display text-xl">{row.memberName}</span>
+                    <span className="text-sm">Removed from this ambag</span>
+                  </div>
+                  <span className="font-bold tabular-nums line-through" aria-label={`Was ${money(row.amountMinor)}`}>
+                    {money(row.amountMinor)}
+                  </span>
+                </li>
+              );
+            }
             return (
               <li key={row.id} className="sheet flex flex-col gap-3 p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -121,13 +159,13 @@ export default async function AmbagDetailPage({ params, searchParams }: PageProp
         </ul>
       </section>
 
-      {bill.cancelledAt ? null : (
+      {bill.cancelledAt || blocker ? null : (
         <section aria-labelledby="cancel" className="sheet flex flex-col gap-3 p-5 sm:p-6">
           <h2 id="cancel" className="font-display text-title">
             Made a mistake?
           </h2>
           <p className="text-sm text-muted-foreground">
-            An ambag can&apos;t be edited once it&apos;s sent: cancel it and make a new one. Cancelling only works while nobody has paid or reported paying.
+            Cancelling only works while nobody has paid or reported paying.
           </p>
           <CancelBillForm billId={bill.id} />
         </section>
