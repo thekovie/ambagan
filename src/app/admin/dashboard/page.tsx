@@ -20,6 +20,7 @@ import { opsHealth } from "@/server/jobs/ops-health";
 import { lastSuccessfulRun, latestFinishedRun } from "@/server/jobs/runner";
 import { BACKUP_JOB, DAILY_JOB } from "@/server/jobs/schedule";
 import { OpsHealthCard } from "@/components/ops-health-card";
+import { PageTransition } from "@/components/page-transition";
 
 export const metadata: Metadata = { title: "Overview" };
 
@@ -56,101 +57,103 @@ export default async function AdminDashboardPage() {
   ];
 
   return (
-    <div className="flex flex-col gap-8">
-      <header>
-        <h1 className="font-display text-display">Overview</h1>
-        <p className="mt-3 text-muted-foreground">{month}</p>
-      </header>
+    <PageTransition>
+      <div className="flex flex-col gap-8">
+        <header>
+          <h1 className="font-display text-display">Overview</h1>
+          <p className="mt-3 text-muted-foreground">{month}</p>
+        </header>
 
-      <WelcomeCard />
+        <WelcomeCard />
 
-      <SetupChecklist progress={setup} />
+        <SetupChecklist progress={setup} />
 
-      {/* Before setup is done the checklist above is the whole story: no empty state and no row of zeros. */}
-      {cycle.count === 0 && setup.complete ? (
-        <EmptyState
-          icon={<ReceiptText />}
-          title={`Nothing issued for ${month} yet`}
-          description="Once this month's statements exist you'll see who has paid at a glance."
-          action={
-            <Link href="/admin/statements" className={buttonVariants({ variant: "default" })}>
-              Generate statements <ArrowRight data-icon="inline-end" />
-            </Link>
-          }
-        />
-      ) : null}
+        {/* Before setup is done the checklist above is the whole story: no empty state and no row of zeros. */}
+        {cycle.count === 0 && setup.complete ? (
+          <EmptyState
+            icon={<ReceiptText />}
+            title={`Nothing issued for ${month} yet`}
+            description="Once this month's statements exist you'll see who has paid at a glance."
+            action={
+              <Link href="/admin/statements" className={buttonVariants({ variant: "default" })}>
+                Generate statements <ArrowRight data-icon="inline-end" />
+              </Link>
+            }
+          />
+        ) : null}
 
-      {cycle.count > 0 ? (
-        <section aria-labelledby="collected" className="flex max-w-3xl flex-col gap-4">
-          <h2 id="collected" className="sr-only">
-            Collections for {month}
-          </h2>
-          <p className="font-display text-[clamp(2.75rem,8vw,5rem)]">
-            {formatMinor(cycle.collectedMinor, currency)}
-            <span className="text-muted-foreground"> of {formatMinor(cycle.chargedMinor, currency)}</span>
-          </p>
-          <p className="text-muted-foreground">
-            collected for {month} · {cycle.paidCount} of {cycle.count} paid
-          </p>
-          <div
-            role="img"
-            aria-label={`${month}: ${breakdown.join(", ")}`}
-            className="flex h-4 gap-1 overflow-hidden rounded-full"
-          >
-            {tickets.map((t) => (
-              <span key={t.statement.id} className={`flex-1 ${SEGMENT_COLORS[t.status]}`} />
-            ))}
-          </div>
-          <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-semibold">
-            {LEGEND_ORDER.filter((s) => counts.has(s)).map((s) => (
-              <li key={s} className="flex items-center gap-2">
-                <span aria-hidden="true" className={`size-3 rounded-full ${SEGMENT_COLORS[s]}`} />
-                {counts.get(s)} {STATUS_META[s].label.toLowerCase()}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+        {cycle.count > 0 ? (
+          <section aria-labelledby="collected" className="flex max-w-3xl flex-col gap-4">
+            <h2 id="collected" className="sr-only">
+              Collections for {month}
+            </h2>
+            <p className="font-display text-[clamp(2.75rem,8vw,5rem)]">
+              {formatMinor(cycle.collectedMinor, currency)}
+              <span className="text-muted-foreground"> of {formatMinor(cycle.chargedMinor, currency)}</span>
+            </p>
+            <p className="text-muted-foreground">
+              collected for {month} · {cycle.paidCount} of {cycle.count} paid
+            </p>
+            <div
+              role="img"
+              aria-label={`${month}: ${breakdown.join(", ")}`}
+              className="flex h-4 gap-1 overflow-hidden rounded-full"
+            >
+              {tickets.map((t) => (
+                <span key={t.statement.id} className={`flex-1 ${SEGMENT_COLORS[t.status]}`} />
+              ))}
+            </div>
+            <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm font-semibold">
+              {LEGEND_ORDER.filter((s) => counts.has(s)).map((s) => (
+                <li key={s} className="flex items-center gap-2">
+                  <span aria-hidden="true" className={`size-3 rounded-full ${SEGMENT_COLORS[s]}`} />
+                  {counts.get(s)} {STATUS_META[s].label.toLowerCase()}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
-      {setup.complete || cycle.count > 0 ? (
-        <section aria-labelledby="needs" className="flex max-w-2xl flex-col gap-2">
-          <h2 id="needs" className="font-display text-title">
-            At a glance
-          </h2>
-          <ul className="divide-y divide-border">
-            {attention.map((row) => (
-              <li key={row.label}>
-                <Link href={row.href} className="flex min-h-14 items-center justify-between gap-4 py-2 hover:bg-muted/60">
-                  <span className="font-semibold">{row.label}</span>
-                  <span className="flex items-center gap-2">
-                    <span className={row.urgent ? "font-display rounded-full bg-candy px-3 py-1 text-2xl text-on-candy" : "font-display text-2xl"}>
-                      {row.value}
+        {setup.complete || cycle.count > 0 ? (
+          <section aria-labelledby="needs" className="flex max-w-2xl flex-col gap-2">
+            <h2 id="needs" className="font-display text-title">
+              At a glance
+            </h2>
+            <ul className="divide-y divide-border">
+              {attention.map((row) => (
+                <li key={row.label}>
+                  <Link href={row.href} className="flex min-h-14 items-center justify-between gap-4 py-2 hover:bg-muted/60">
+                    <span className="font-semibold">{row.label}</span>
+                    <span className="flex items-center gap-2">
+                      <span className={row.urgent ? "font-display rounded-full bg-candy px-3 py-1 text-2xl text-on-candy" : "font-display text-2xl"}>
+                        {row.value}
+                      </span>
+                      <ArrowRight className="size-4 text-muted-foreground" aria-hidden="true" />
                     </span>
-                    <ArrowRight className="size-4 text-muted-foreground" aria-hidden="true" />
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
-      {setup.complete || cycle.count > 0 ? <OpsHealthCard rows={health} /> : null}
+        {setup.complete || cycle.count > 0 ? <OpsHealthCard rows={health} /> : null}
 
-      {tickets.length > 0 ? (
-        <section aria-labelledby="month-stickers" className="flex flex-col gap-5">
-          <h2 id="month-stickers" className="font-display text-title">
-            {month} stickers
-          </h2>
-          <ul className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
-            {tickets.map((t) => (
-              <li key={t.statement.id}>
-                <Sticker compact {...stickerProps(t.statement, now)} subscriptionName={t.memberName} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-    </div>
+        {tickets.length > 0 ? (
+          <section aria-labelledby="month-stickers" className="flex flex-col gap-5">
+            <h2 id="month-stickers" className="font-display text-title">
+              {month} stickers
+            </h2>
+            <ul className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+              {tickets.map((t) => (
+                <li key={t.statement.id}>
+                  <Sticker compact {...stickerProps(t.statement, now)} subscriptionName={t.memberName} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+      </div>
+    </PageTransition>
   );
 }

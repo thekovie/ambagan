@@ -2,9 +2,11 @@
 
 import { Check, TriangleAlert } from "lucide-react";
 import { useActionState, useId } from "react";
+import { guardAction } from "@/lib/stale-action";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { toastOnSuccess } from "@/lib/toast";
 import { approvePaymentAction, declinePaymentAction, type ReviewState } from "./actions";
 
 interface ReviewActionsProps {
@@ -17,8 +19,8 @@ interface ReviewActionsProps {
 
 /** Approve (after checking the receiving account) or decline with a reason. Both need a second press. */
 export function ReviewActions({ paymentId, memberName, consequence, confirmLabel }: ReviewActionsProps) {
-  const [approve, approveAction] = useActionState<ReviewState, FormData>(approvePaymentAction, {});
-  const [decline, declineAction] = useActionState<ReviewState, FormData>(declinePaymentAction, {});
+  const [approve, approveAction] = useActionState<ReviewState, FormData>(toastOnSuccess(guardAction(approvePaymentAction), "Payment approved"), {});
+  const [decline, declineAction] = useActionState<ReviewState, FormData>(toastOnSuccess(guardAction(declinePaymentAction), "Payment declined"), {});
   const uid = useId();
 
   return (

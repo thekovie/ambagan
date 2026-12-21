@@ -11,6 +11,7 @@ import { users } from "@/server/db/schema";
 import { listMethodsForStatement, pickableMethods } from "@/server/payments/methods";
 import { BillBuilder } from "../../new/bill-builder";
 import { EditGate } from "./edit-gate";
+import { PageTransition } from "@/components/page-transition";
 
 export const metadata: Metadata = { title: "Edit ambag" };
 
@@ -45,31 +46,33 @@ export default async function EditAmbagPage({ params }: PageProps<"/admin/ambag/
   const allowed = new Set(listMethodsForStatement(db, { billId: bill.id, subscriptionId: "" }).map((m) => m.id));
 
   return (
-    <div className="flex flex-col gap-6">
-      <header>
-        <Link href={`/admin/ambag/${bill.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-muted-foreground underline underline-offset-4">
-          Back to the ambag
-        </Link>
-        <h1 className="font-display text-display mt-2">Edit ambag</h1>
-        <p className="mt-2 text-muted-foreground">Friends can&apos;t send a payment while this page is open. Nothing changes until you save.</p>
-      </header>
-      <EditGate billId={bill.id}>
-        <BillBuilder
-          currentUserId={bill.createdBy}
-          billId={bill.id}
-          defaultDueDate={manilaDateKey(bill.dueAt)}
-          people={people}
-          methods={methods}
-          initial={{
-            title: bill.title,
-            note: bill.note ?? "",
-            dueDate: manilaDateKey(bill.dueAt),
-            methodIds: methods.filter((m) => allowed.has(m.id)).map((m) => m.id),
-            draft,
-            revision: bill.revision,
-          }}
-        />
-      </EditGate>
-    </div>
+    <PageTransition>
+      <div className="flex flex-col gap-6">
+        <header>
+          <Link href={`/admin/ambag/${bill.id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-muted-foreground underline underline-offset-4">
+            Back to the ambag
+          </Link>
+          <h1 className="font-display text-display mt-2">Edit · {bill.title}</h1>
+          <p className="mt-2 text-muted-foreground">Friends can&apos;t send a payment while this page is open. Nothing changes until you save.</p>
+        </header>
+        <EditGate billId={bill.id}>
+          <BillBuilder
+            currentUserId={bill.createdBy}
+            billId={bill.id}
+            defaultDueDate={manilaDateKey(bill.dueAt)}
+            people={people}
+            methods={methods}
+            initial={{
+              title: bill.title,
+              note: bill.note ?? "",
+              dueDate: manilaDateKey(bill.dueAt),
+              methodIds: methods.filter((m) => allowed.has(m.id)).map((m) => m.id),
+              draft,
+              revision: bill.revision,
+            }}
+          />
+        </EditGate>
+      </div>
+    </PageTransition>
   );
 }

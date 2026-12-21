@@ -139,7 +139,7 @@ export function SubscriptionForm({ subscription, methods }: { subscription?: Sub
         </div>
 
         <div className="grid grid-cols-2 gap-4">
-          <div className="flex flex-col gap-2">
+          <div className="flex min-w-0 flex-col gap-2">
             <Label htmlFor={id("issue")}>Issue on the</Label>
             <NativeSelect
               id={id("issue")}
@@ -156,7 +156,7 @@ export function SubscriptionForm({ subscription, methods }: { subscription?: Sub
             </NativeSelect>
             <FieldError id={`${id("issueDay")}-error`} message={errors.issueDay} />
           </div>
-          <div className="flex flex-col gap-2">
+          <div className="flex min-w-0 flex-col gap-2">
             <Label htmlFor={id("due")}>Due on the</Label>
             <NativeSelect
               id={id("due")}

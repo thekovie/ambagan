@@ -192,7 +192,7 @@ Fully round capsules for controls, pills, the dock and avatars (999px). Cards 1.
 ## Components
 
 ### Buttons
-Capsule, 44px default height (`xs` 32, `sm` 36, `lg` 56), 700 weight, 200ms ease-out-expo transitions; press nudges down and scales to 0.98. Focus: a 3px ring.
+Capsule, 44px default height (`xs` 32, `sm` 44, `lg` 56), 700 weight, 200ms ease-out-expo transitions; press nudges down and scales to 0.98. Focus: a 3px ring.
 - **Default:** ink fill, ground text (inverts in dark).
 - **Candy:** raspberry fill, white text, glow shadow. Pay now or approve only.
 - **On sticker:** ink fill with sticker-edge text; the action on any coloured sticker.
@@ -224,6 +224,7 @@ Lowercase "ambagan" in the display face beside the mark: a coin cut into four st
 - **Do** keep controls capsule-shaped and at least 44px.
 - **Do** reserve candy for the one action needed now.
 - **Do** gate every animation on `prefers-reduced-motion: no-preference`.
+- **Do** keep motion to 150-250ms on `--ease-out-expo` (`--duration-fast` 150ms, `--duration-base` 200ms): page change is a fade with an 8px rise (top bar and dock stay put), press is `scale(0.98)`, disclosures and builder steps slide or open in 200ms. No list staggers.
 - **Do** use `drop-shadow` filters for sticker depth.
 
 ### Don't:

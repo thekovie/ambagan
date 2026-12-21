@@ -4,6 +4,7 @@ import { ScanLine, Send, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { DateTimeField } from "@/components/date-field";
 import { ReceiptScanner } from "@/components/receipt-scanner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,11 +12,13 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMinor, parsePesosToMinor } from "@/lib/money";
+import { MAX_PAST_PAYMENT_DAYS } from "@/lib/dates";
 import { useFocusFirstError } from "@/lib/use-focus-first-error";
 import { applyReceipt, detectedFields, type DetectedField } from "@/lib/ocr/apply";
 import type { ParsedReceipt } from "@/lib/ocr/parse";
 import { guardAction } from "@/lib/stale-action";
 import { cn } from "@/lib/utils";
+import { manilaDateKey } from "@/server/billing/period";
 import type { EditStatus } from "@/server/bills";
 import type { PaymentFormState } from "@/server/payments/form-data";
 
@@ -83,6 +86,10 @@ export function PaymentForm({ action: submit, statementId, currency, outstanding
   const uid = useId();
   const id = (field: string) => `${uid}-${field}`;
   const errors = state.errors ?? {};
+  // The server accepts a payment up to 180 days back (src/server/payments/form.ts), and up to a day ahead for clock skew.
+  const now = new Date();
+  const today = manilaDateKey(now);
+  const minDate = manilaDateKey(new Date(now.getTime() - MAX_PAST_PAYMENT_DAYS * 24 * 60 * 60 * 1000));
   const bad = (field: string) => (errors[field] ? true : undefined);
   const describe = (field: string) => (errors[field] ? `${id(field)}-error` : undefined);
 
@@ -281,14 +288,18 @@ export function PaymentForm({ action: submit, statementId, currency, outstanding
           <FieldError id={`${id("amountPesos")}-error`} message={errors.amountPesos} />
         </div>
 
-        <div className="flex flex-col gap-2">
+        <div className="flex min-w-0 flex-col gap-2">
           <Label htmlFor={id("date")}>Date and time</Label>
-          <Input
+          <DateTimeField
             id={id("date")}
             name="transactionDate"
-            type="datetime-local"
             value={fields.date}
-            onChange={set("date")}
+            onChange={(value) => {
+              setFields((current) => ({ ...current, date: value }));
+              setDetected((current) => current.filter((field) => field !== "date"));
+            }}
+            min={minDate}
+            max={today}
             aria-invalid={bad("transactionDate")}
             aria-describedby={describe("transactionDate")}
           />
@@ -332,7 +343,7 @@ export function PaymentForm({ action: submit, statementId, currency, outstanding
       ) : null}
 
       <div className="flex flex-col gap-3">
-        {editing.locked ? <p className="text-sm font-semibold">Sending is paused while {editing.by} updates this ambag.</p> : null}
+        {editing.locked ? <p className="text-sm font-semibold">Sending is paused until {editing.by} is done.</p> : null}
         <Button type="submit" variant="candy" size="lg" disabled={pending || editing.locked} className="w-full sm:w-auto">
           <Send data-icon="inline-start" />
           {pending ? "Sending…" : "Send for checking"}

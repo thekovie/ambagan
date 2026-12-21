@@ -9,7 +9,7 @@ The work runs as four slices, one per session, in the brief's phase order. Decis
 | 1 | §4 Email OTP, §5 destination preservation | Status: landed (PR #68) |
 | 2 | §2 Branding, §3 metadata and social previews | Status: landed (PR #69) |
 | 3 | §6 error boundaries, §7 payment mismatch confirmation, §8 ops indicators | Status: landed (PR #70) |
-| 4 | §9 PWA, §10 repo housekeeping, docs, full regression and Docker build | Status: landed (PR pending) |
+| 4 | §9 PWA, §10 repo housekeeping, docs, full regression and Docker build | Status: landed (PR #71) |
 
 ## Ask ledger
 
@@ -550,7 +550,7 @@ Each row is one link (`min-h-14`, like "At a glance"); status = icon + word, nev
 
 ## Slice 4 — PWA, repo housekeeping, docs, full regression
 
-Status: landed (PR pending)
+Status: landed (PR #71)
 
 Branch `feat/pwa-polish` from `main` at `1d63152`. Ask-ledger rows W1–W3, R1–R3, T1 (final pass), X1. Decisions D7, D8, D9 apply. Next 16.4.6 docs read: `node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/01-metadata/manifest.md`, `app-icons.md`.
 

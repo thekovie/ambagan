@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
+import { Toaster } from "@/components/toaster";
 import { getBrand } from "@/lib/brand";
+import { THEME_COLOR } from "@/lib/theme-color";
 import { nunito } from "./fonts";
 import "./globals.css";
 
@@ -25,13 +27,14 @@ export function generateMetadata(): Metadata {
 export const viewport: Viewport = {
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fff4f2" },
-    { media: "(prefers-color-scheme: dark)", color: "#1e111b" },
+    { media: "(prefers-color-scheme: light)", color: THEME_COLOR.light },
+    { media: "(prefers-color-scheme: dark)", color: THEME_COLOR.dark },
   ],
 };
 
 // Constant string (no user input): sets the theme class before first paint to avoid a flash.
-const THEME_INIT = `try{var t=localStorage.getItem("theme");var d=t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.classList.toggle("dark",d)}catch(e){}`;
+// A manual choice also sets both theme-color metas (the browser bar), which otherwise follow only the OS; they may not be parsed yet, so it repeats after DOMContentLoaded.
+const THEME_INIT = `try{var t=localStorage.getItem("theme");var d=t?t==="dark":matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.classList.toggle("dark",d);if(t){var m=function(){document.querySelectorAll('meta[name="theme-color"]').forEach(function(e){e.setAttribute("content",d?"${THEME_COLOR.dark}":"${THEME_COLOR.light}")})};m();document.addEventListener("DOMContentLoaded",m)}}catch(e){}`;
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // Set by src/proxy.ts for the Content-Security-Policy: without it the browser refuses this inline script.
@@ -41,7 +44,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_INIT }} />
       </head>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">{children}
+        <Toaster />
+      </body>
     </html>
   );
 }

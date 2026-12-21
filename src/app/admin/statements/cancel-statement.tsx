@@ -1,14 +1,16 @@
 "use client";
 
 import { useActionState, useId } from "react";
+import { guardAction } from "@/lib/stale-action";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { toastOnSuccess } from "@/lib/toast";
 import { cancelStatementAction, type CancelState } from "./actions";
 
 /** Disclosure with a required reason and a two-step confirm; the action writes an audit entry. */
 export function CancelStatement({ statementId, reference }: { statementId: string; reference: string }) {
-  const [state, action] = useActionState<CancelState, FormData>(cancelStatementAction, {});
+  const [state, action] = useActionState<CancelState, FormData>(toastOnSuccess(guardAction(cancelStatementAction), "Statement cancelled"), {});
   const uid = useId();
 
   return (

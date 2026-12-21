@@ -21,7 +21,7 @@ export function Stepper({ current, onGo }: { current: number; onGo: (step: numbe
                 aria-current={active ? "step" : undefined}
                 onClick={() => onGo(index)}
                 className={cn(
-                  "flex min-h-12 w-full items-center justify-center gap-2 rounded-full border-2 px-2 text-sm font-bold transition-colors outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  "flex min-h-12 w-full items-center justify-center gap-2 rounded-full border-2 px-2 text-sm font-bold transition-[color,background-color,border-color,scale] active:scale-[0.98] outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring",
                   active && "border-transparent bg-st-lilac text-st-ink",
                   done && "border-transparent bg-st-mint text-st-ink",
                   !active && !done && "border-input text-muted-foreground",

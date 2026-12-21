@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { THEME_COLOR } from "@/lib/theme-color";
 
 function subscribe(onChange: () => void) {
   const observer = new MutationObserver(onChange);
@@ -17,6 +18,7 @@ export function useDarkMode(): { dark: boolean; toggle: () => void } {
   function toggle() {
     const next = !dark;
     document.documentElement.classList.toggle("dark", next);
+    document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => meta.setAttribute("content", next ? THEME_COLOR.dark : THEME_COLOR.light));
     try {
       localStorage.setItem("theme", next ? "dark" : "light");
     } catch {

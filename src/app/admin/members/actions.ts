@@ -109,6 +109,7 @@ export async function resendInviteAction(_prev: MemberActionState, formData: For
 }
 
 export interface InviteAllState {
+  error?: string;
   sent?: number;
   /** Names the email could not be sent to: their row's "Send invite" gives a link to share instead. */
   failed?: string[];

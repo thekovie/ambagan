@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { toLocalInputValue } from "@/lib/dates";
+import { MAX_PAST_PAYMENT_DAYS, toLocalInputValue } from "@/lib/dates";
 import { parsePesosToMinor } from "@/lib/money";
 import { cleanFreeText } from "@/lib/names";
 
@@ -9,7 +9,6 @@ export const normalizeReference = (reference: string): string => reference.toUpp
 const MAX_AMOUNT_MINOR = 100_000_000; // PHP 1,000,000
 const MIN_REFERENCE_LENGTH = 6;
 const MAX_FUTURE_MS = 24 * 60 * 60 * 1000; // clock skew between phone and server
-const MAX_PAST_DAYS = 180;
 
 export interface PaymentInput {
   statementId: string;
@@ -40,7 +39,7 @@ const schema = z.object({
     .max(64, "That reference is too long")
     .regex(/^[A-Za-z0-9][A-Za-z0-9 \-_.]*$/, "Use only letters, numbers, spaces, dashes, dots and underscores")
     .refine((value) => normalizeReference(value).length >= MIN_REFERENCE_LENGTH, "That reference looks too short"),
-  // <input type="datetime-local"> value, read as Asia/Manila time.
+  // "YYYY-MM-DDTHH:mm" from the date and time fields, read as Asia/Manila time.
   transactionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Enter the date and time of the payment"),
   notes: z.string().transform(cleanFreeText).pipe(z.string().max(300, "Keep notes under 300 characters")).optional(),
 });
@@ -65,7 +64,7 @@ export function parsePaymentForm(raw: Record<string, unknown>, now = new Date())
   if (transactionDate.getTime() > now.getTime() + MAX_FUTURE_MS) {
     return { ok: false, errors: { transactionDate: "That date is in the future" } };
   }
-  if (transactionDate.getTime() < now.getTime() - MAX_PAST_DAYS * 24 * 60 * 60 * 1000) {
+  if (transactionDate.getTime() < now.getTime() - MAX_PAST_PAYMENT_DAYS * 24 * 60 * 60 * 1000) {
     return { ok: false, errors: { transactionDate: "That date is too long ago to be this payment" } };
   }
 

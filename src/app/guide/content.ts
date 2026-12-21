@@ -133,12 +133,16 @@ export const ADMIN_GUIDE: GuideSection[] = [
     steps: [
       {
         title: "Start a new ambag",
-        body: "Pick who's in, enter the bill, and choose how to split it: equally, by shares, by percent, exact amounts, or item by item. You can scan the receipt on your phone to fill in the items.",
+        body: "Pick who's in, enter the bill, and choose how to split it: equally, by shares, by percent, exact amounts, or item by item. You can scan the receipt on your phone to fill in the items. Tick which of your payment methods this ambag accepts: friends only see those.",
         link: { href: "/admin/ambag/new", label: "New ambag" },
       },
       {
         title: "Everyone gets their share",
         body: "Members see it on Home. A friend without an account gets a private link you can copy and send by chat, or you can email them a payment request.",
+      },
+      {
+        title: "Fix a mistake by editing it",
+        body: "Open the ambag and choose Edit to change the amount, who's in, the due date or the payment methods. Friends can't send a payment while you're editing, and once someone has paid or reported paying, it can no longer be edited.",
       },
     ],
   },

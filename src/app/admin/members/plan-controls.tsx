@@ -3,9 +3,11 @@
 import { ChevronDown, Plus } from "lucide-react";
 import Link from "next/link";
 import { useActionState } from "react";
+import { guardAction } from "@/lib/stale-action";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { toastOnSuccess } from "@/lib/toast";
 import { joinPlanAction, leavePlanAction, type MemberActionState } from "./actions";
 
 export interface PlanOption {
@@ -15,8 +17,8 @@ export interface PlanOption {
 }
 
 function PlanRow({ userId, display, plan, joined }: { userId: string; display: string; plan: PlanOption; joined: boolean }) {
-  const [joinState, join, joining] = useActionState<MemberActionState, FormData>(joinPlanAction, {});
-  const [leaveState, leave] = useActionState<MemberActionState, FormData>(leavePlanAction, {});
+  const [joinState, join, joining] = useActionState<MemberActionState, FormData>(toastOnSuccess(guardAction(joinPlanAction), `${display} added to ${plan.name}`), {});
+  const [leaveState, leave] = useActionState<MemberActionState, FormData>(toastOnSuccess(guardAction(leavePlanAction), `${display} removed from ${plan.name}`), {});
   const error = joinState.error ?? leaveState.error;
 
   return (

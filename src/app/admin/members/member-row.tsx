@@ -2,11 +2,13 @@
 
 import { Ban, Check, MailPlus, RotateCcw, UserCheck } from "lucide-react";
 import { useActionState } from "react";
+import { guardAction } from "@/lib/stale-action";
 import { ConfirmButton } from "@/components/confirm-button";
 import { CopyField } from "@/components/copy-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { avatarClass } from "@/lib/avatar";
+import { toastOnSuccess } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { erasePersonAction, resendInviteAction, setActiveAction, setGuestEmailAction, type MemberActionState } from "./actions";
 import { PlanControls, type PlanOption } from "./plan-controls";
@@ -47,10 +49,10 @@ interface MemberRowProps {
 }
 
 export function MemberRow({ member, promote, plans }: MemberRowProps) {
-  const [resend, resendAction, resending] = useActionState<MemberActionState, FormData>(resendInviteAction, {});
-  const [toggle, toggleAction] = useActionState<MemberActionState, FormData>(setActiveAction, {});
-  const [emailState, saveEmailAction] = useActionState<MemberActionState, FormData>(setGuestEmailAction, {});
-  const [eraseState, eraseAction] = useActionState<MemberActionState, FormData>(erasePersonAction, {});
+  const [resend, resendAction, resending] = useActionState<MemberActionState, FormData>(guardAction(resendInviteAction), {});
+  const [toggle, toggleAction] = useActionState<MemberActionState, FormData>(toastOnSuccess(guardAction(setActiveAction), () => `${member.name || member.email} ${member.isActive ? "deactivated" : "reactivated"}`), {});
+  const [emailState, saveEmailAction] = useActionState<MemberActionState, FormData>(guardAction(setGuestEmailAction), {});
+  const [eraseState, eraseAction] = useActionState<MemberActionState, FormData>(guardAction(erasePersonAction), {});
   const display = member.name || member.email;
   const needsInvite = member.isActive && !member.hasSignedIn && !member.isGuest;
   const error = resend.error ?? toggle.error ?? emailState.error ?? eraseState.error;
@@ -111,7 +113,7 @@ export function MemberRow({ member, promote, plans }: MemberRowProps) {
           <form action={promote.action} className="flex flex-wrap items-center gap-2">
             <input type="hidden" name="userId" value={member.id} />
             {member.hasRealEmail ? null : (
-              <Input name="email" type="email" inputMode="email" autoComplete="off" required placeholder="Their email" aria-label={`Email for ${display}`} className="h-11 w-56" />
+              <Input name="email" type="email" inputMode="email" autoComplete="off" required placeholder="Their email" aria-label={`Email for ${display}`} className="h-11 w-full sm:w-56" />
             )}
             {member.hasRealEmail ? null : (
               <Button type="submit" formAction={saveEmailAction} variant="outline" size="sm">

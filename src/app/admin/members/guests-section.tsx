@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { guardAction } from "@/lib/stale-action";
 import { CopyField } from "@/components/copy-field";
 import { GuestForm } from "../ambag/guest-form";
 import { promoteGuestAction, type MemberActionState } from "./actions";
@@ -12,7 +13,7 @@ import { MemberRow, type MemberView } from "./member-row";
  * has to live here, in a component that stays put, or it would vanish with the row.
  */
 export function GuestsSection({ guests }: { guests: MemberView[] }) {
-  const [state, action, pending] = useActionState<MemberActionState, FormData>(promoteGuestAction, {});
+  const [state, action, pending] = useActionState<MemberActionState, FormData>(guardAction(promoteGuestAction), {});
 
   return (
     <section aria-labelledby="guests" className="flex flex-col gap-4">

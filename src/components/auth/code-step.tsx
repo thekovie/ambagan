@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { guardAction } from "@/lib/stale-action";
 import { requestLoginCode, verifyLoginCode, type VerifyState } from "@/app/(auth)/login/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +15,7 @@ function clock(seconds: number): string {
 
 /** Step two of signing in: type or paste the emailed code. Shared by the sign-in page and the invitation page. */
 export function CodeStep({ email, next, resendIn, onChangeEmail }: { email: string; next?: string; resendIn: number; onChangeEmail?: () => void }) {
-  const [state, verify, checking] = useActionState<VerifyState, FormData>(verifyLoginCode, {});
+  const [state, verify, checking] = useActionState<VerifyState, FormData>(guardAction(verifyLoginCode), {});
   const [code, setCode] = useState("");
   const [secondsLeft, setSecondsLeft] = useState(resendIn);
   const [resendNote, setResendNote] = useState<{ error?: string; sent?: boolean }>({});
@@ -62,7 +63,7 @@ export function CodeStep({ email, next, resendIn, onChangeEmail }: { email: stri
       const data = new FormData();
       data.set("email", email);
       if (next) data.set("next", next);
-      const result = await requestLoginCode({}, data);
+      const result = await guardAction(requestLoginCode)({}, data);
       if (result.error) return setResendNote({ error: result.error });
       setSecondsLeft(result.resendIn ?? 60);
       setResendNote({ sent: true });
@@ -115,7 +116,7 @@ export function CodeStep({ email, next, resendIn, onChangeEmail }: { email: stri
             {resending ? "Sending…" : "Send a new code"}
           </Button>
         )}
-        <p role="status" className={resendNote.error ? "font-semibold text-destructive" : "text-muted-foreground"}>
+        <p role="status" className={`empty:hidden ${resendNote.error ? "font-semibold text-destructive" : "text-muted-foreground"}`}>
           {resendNote.error ?? (resendNote.sent ? "A new code is on its way." : null)}
         </p>
         {onChangeEmail ? (

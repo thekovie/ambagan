@@ -2,6 +2,7 @@
 
 import { MailCheck, TriangleAlert, UserPlus } from "lucide-react";
 import { useActionState } from "react";
+import { guardAction } from "@/lib/stale-action";
 import { CopyField } from "@/components/copy-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +17,7 @@ interface Plan {
 }
 
 export function AddMemberForm({ plans }: { plans: Plan[] }) {
-  const [state, action, pending] = useActionState<MemberActionState, FormData>(addMemberAction, {});
+  const [state, action, pending] = useActionState<MemberActionState, FormData>(guardAction(addMemberAction), {});
   const { values } = state;
   const formRef = useFocusFirstError(state);
   // The message sits under the field it is about; one that is about the form as a whole sits above the button.
@@ -99,7 +100,7 @@ export function AddMemberForm({ plans }: { plans: Plan[] }) {
       </div>
 
       <div>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" disabled={pending} className="h-12">
           <UserPlus data-icon="inline-start" />
           {pending ? "Adding…" : "Add and send invite"}
         </Button>

@@ -22,6 +22,8 @@ import { ItemsEditor } from "./items-editor";
 import { Stepper } from "./stepper";
 import { LAST_STEP, STEPS, stepBlocker, totalProblem } from "./steps";
 import { formatDate } from "@/lib/dates";
+import { DateField } from "@/components/date-field";
+import { manilaDateKey } from "@/server/billing/period";
 import { endOfManilaDay } from "@/server/billing/dates";
 
 type Method = DraftMethod | "ITEMS";
@@ -109,6 +111,8 @@ export function BillBuilder({ currentUserId, billId: serverBillId, defaultDueDat
   const [receiptText, setReceiptText] = useState(initial?.draft.receiptText ?? "");
   const [methodIds, setMethodIds] = useState(initial?.methodIds ?? methods.map((m) => m.id));
   const [step, setStep] = useState(0);
+  // Which way the last step change went, so the revealed step slides in from that side (none on first paint).
+  const [dir, setDir] = useState<"fwd" | "back" | null>(null);
   const arrived = useRef(false);
 
   // Moving to another step puts you at its top, with its heading read out, rather than leaving you mid-page.
@@ -117,7 +121,7 @@ export function BillBuilder({ currentUserId, billId: serverBillId, defaultDueDat
       arrived.current = true;
       return;
     }
-    document.getElementById(`${uid}-progress`)?.scrollIntoView({ block: "start" });
+    document.getElementById(`${uid}-progress`)?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     document.getElementById(`${uid}-step-${step}`)?.focus({ preventScroll: true });
   }, [step, uid]);
 
@@ -177,11 +181,17 @@ export function BillBuilder({ currentUserId, billId: serverBillId, defaultDueDat
     const date = endOfManilaDay(dueDate);
     return date ? formatDate(date) : dueDate;
   })();
-  const next = () => setStep((current) => Math.min(LAST_STEP, current + 1));
-  const back = () => setStep((current) => Math.max(0, current - 1));
+  // Past days are refused, except a stored due date that is already past (editing keeps it).
+  const today = manilaDateKey(new Date());
+  const go = (to: number) => {
+    setDir(to > step ? "fwd" : "back");
+    setStep(to);
+  };
+  const next = () => go(Math.min(LAST_STEP, step + 1));
+  const back = () => go(Math.max(0, step - 1));
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" data-dir={dir ?? undefined}>
       {/* Only hidden fields live in the real form: the visible ones are outside it, so the guest form can sit among them. */}
       <form id={formId} action={action}>
         <input type="hidden" name="billId" value={billId} />
@@ -194,10 +204,10 @@ export function BillBuilder({ currentUserId, billId: serverBillId, defaultDueDat
       </form>
 
       <div id={`${uid}-progress`} className="scroll-mt-20">
-        <Stepper current={step} onGo={setStep} />
+        <Stepper current={step} onGo={go} />
       </div>
 
-      <section aria-labelledby={`${uid}-step-0`} hidden={step !== 0} className="sheet flex flex-col gap-5 p-5 sm:p-6">
+      <section aria-labelledby={`${uid}-step-0`} hidden={step !== 0} className="step-panel sheet flex flex-col gap-5 p-5 sm:p-6">
         <h2 id={`${uid}-step-0`} tabIndex={-1} className="font-display text-title outline-none">
           {STEPS[0].heading}
         </h2>
@@ -234,9 +244,9 @@ export function BillBuilder({ currentUserId, billId: serverBillId, defaultDueDat
               )}
             </div>
           )}
-          <div className="flex flex-col gap-2">
+          <div className="flex min-w-0 flex-col gap-2">
             <Label htmlFor={`${uid}-due`}>Everyone pays by</Label>
-            <Input id={`${uid}-due`} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            <DateField id={`${uid}-due`} value={dueDate} onChange={setDueDate} min={today} allow={initial?.dueDate} />
           </div>
         </div>
         <MethodPicker methods={methods} ticked={methodIds} onChange={setMethodIds} />
@@ -252,7 +262,7 @@ export function BillBuilder({ currentUserId, billId: serverBillId, defaultDueDat
         <StepNav onNext={next} blocker={blockerFor(0)} sticky={false} />
       </section>
 
-      <section aria-labelledby={`${uid}-step-1`} hidden={step !== 1} className="sheet flex flex-col gap-4 p-5 sm:p-6">
+      <section aria-labelledby={`${uid}-step-1`} hidden={step !== 1} className="step-panel sheet flex flex-col gap-4 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id={`${uid}-step-1`} tabIndex={-1} className="font-display text-title outline-none">
             {STEPS[1].heading}
@@ -283,7 +293,7 @@ export function BillBuilder({ currentUserId, billId: serverBillId, defaultDueDat
         <StepNav onBack={back} onNext={next} blocker={blockerFor(1)} />
       </section>
 
-      <section aria-labelledby={`${uid}-step-2`} hidden={step !== 2} className="sheet flex flex-col gap-4 p-5 sm:p-6">
+      <section aria-labelledby={`${uid}-step-2`} hidden={step !== 2} className="step-panel sheet flex flex-col gap-4 p-5 sm:p-6">
         <h2 id={`${uid}-step-2`} tabIndex={-1} className="font-display text-title outline-none">
           {STEPS[2].heading}
         </h2>
@@ -296,7 +306,7 @@ export function BillBuilder({ currentUserId, billId: serverBillId, defaultDueDat
           {METHODS.map((m) => (
             <label key={m.value} className="relative">
               <input type="radio" name={`${uid}-method`} value={m.value} checked={method === m.value} onChange={() => setMethod(m.value)} className="peer sr-only" />
-              <span className="flex min-h-11 cursor-pointer items-center rounded-full border-2 border-input px-4 text-sm font-bold transition-colors peer-checked:border-transparent peer-checked:bg-st-lilac peer-checked:text-st-ink peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring">
+              <span className="flex min-h-11 cursor-pointer items-center rounded-full border-2 border-input px-4 text-sm font-bold transition-[color,background-color,border-color,scale] active:scale-[0.98] peer-checked:border-transparent peer-checked:bg-st-lilac peer-checked:text-st-ink peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring">
                 {m.label}
               </span>
             </label>
@@ -324,21 +334,21 @@ export function BillBuilder({ currentUserId, billId: serverBillId, defaultDueDat
               const amount = amounts.get(person.id);
               const typed = method === "EXACT" ? parsePesosToMinor(row.amount || "0") : null;
               return (
-                <li key={person.id} className="flex items-center gap-3 py-3">
+                <li key={person.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 sm:flex-nowrap">
                   <span className="min-w-0 flex-1 truncate font-semibold">{person.name}</span>
                   {method === "SHARES" ? (
-                    <Input aria-label={`Shares for ${person.name}`} className="w-20 text-center" inputMode="numeric" value={row.shares} onChange={(e) => update(person.id, { shares: e.target.value })} />
+                    <Input aria-label={`Shares for ${person.name}`} className="order-last w-full text-center sm:order-none sm:w-20" inputMode="numeric" value={row.shares} onChange={(e) => update(person.id, { shares: e.target.value })} />
                   ) : null}
                   {method === "PERCENT" ? (
-                    <div className="flex items-center gap-1">
-                      <Input aria-label={`Percent for ${person.name}`} className="w-24 text-right" inputMode="decimal" placeholder="0" value={row.percent} onChange={(e) => update(person.id, { percent: e.target.value })} />
+                    <div className="order-last flex w-full items-center gap-1 sm:order-none sm:w-auto">
+                      <Input aria-label={`Percent for ${person.name}`} className="w-full text-right sm:w-24" inputMode="decimal" placeholder="0" value={row.percent} onChange={(e) => update(person.id, { percent: e.target.value })} />
                       <span aria-hidden="true" className="font-bold">
                         %
                       </span>
                     </div>
                   ) : null}
                   {method === "EXACT" ? (
-                    <Input aria-label={`Amount for ${person.name} in pesos`} className="w-32 text-right" inputMode="decimal" placeholder="0.00" value={row.amount} onChange={(e) => update(person.id, { amount: e.target.value })} />
+                    <Input aria-label={`Amount for ${person.name} in pesos`} className="order-last w-full text-right sm:order-none sm:w-32" inputMode="decimal" placeholder="0.00" value={row.amount} onChange={(e) => update(person.id, { amount: e.target.value })} />
                   ) : null}
                   {/* A plain span, not <output>: output is an implicit live region and would announce every keystroke. */}
                   <span className="w-28 shrink-0 text-right font-bold tabular-nums">
@@ -352,7 +362,7 @@ export function BillBuilder({ currentUserId, billId: serverBillId, defaultDueDat
         ) : null}
       </section>
 
-      <section aria-labelledby="summary" hidden={step !== 2} className="sheet flex flex-col gap-3 p-5 sm:p-6">
+      <section aria-labelledby="summary" hidden={step !== 2} className="step-panel sheet flex flex-col gap-3 p-5 sm:p-6">
         <h2 id="summary" className="font-display text-title">
           Before you send
         </h2>
@@ -392,7 +402,7 @@ export function BillBuilder({ currentUserId, billId: serverBillId, defaultDueDat
         aria-hidden="true"
         hidden={step !== 2}
         className={cn(
-          "sticky bottom-[calc(6rem+env(safe-area-inset-bottom))] z-10 mx-auto w-fit max-w-full rounded-full px-4 py-2 text-sm font-bold shadow-[var(--sh-dock)]",
+          "step-panel sticky bottom-[calc(6rem+env(safe-area-inset-bottom))] z-10 mx-auto w-fit max-w-full rounded-full px-4 py-2 text-sm font-bold shadow-[var(--sh-dock)]",
           outcome?.ok ? "bg-st-mint text-st-ink" : "bg-card text-foreground ring-1 ring-border",
         )}
       >
@@ -406,7 +416,7 @@ export function BillBuilder({ currentUserId, billId: serverBillId, defaultDueDat
 function StepNav({ onBack, onNext, blocker, sticky = true }: { onBack?: () => void; onNext: () => void; blocker: string | null; sticky?: boolean }) {
   return (
     // Sticks just above the dock, so Next is never lost below a long list.
-    <div className={cn("-mx-2 flex flex-col gap-2 rounded-3xl p-2", sticky && "sticky bottom-[calc(6rem+env(safe-area-inset-bottom))] z-10 bg-card/95 backdrop-blur")}>
+    <div className={cn("-mx-2 flex flex-col gap-2 rounded-3xl p-2", sticky && "builder-bar sticky bottom-[calc(6rem+env(safe-area-inset-bottom))] z-10 bg-card/95 backdrop-blur")}>
       {blocker ? <p className="px-2 text-sm text-muted-foreground">{blocker}</p> : null}
       <div className="flex items-center gap-3">
         {onBack ? (
