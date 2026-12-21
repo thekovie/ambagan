@@ -6,12 +6,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FAILED_MESSAGE } from "@/lib/action-messages";
+import { toastOnSuccess } from "@/lib/toast";
 import { guardAction } from "@/lib/stale-action";
 import { addGuestInlineAction, type AddGuestState } from "./actions";
 
 export type AddedGuest = NonNullable<AddGuestState["guest"]>;
 
-const guardedAdd = guardAction<AddGuestState>(addGuestInlineAction, () => ({ error: FAILED_MESSAGE }));
+const guardedAdd = toastOnSuccess(
+  guardAction<AddGuestState>(addGuestInlineAction, () => ({ error: FAILED_MESSAGE })),
+  (s) => (s.guest ? `${s.guest.name} added` : null),
+);
 
 /**
  * Adds a friend who has no account, without leaving the builder. It is a separate form (not nested inside the

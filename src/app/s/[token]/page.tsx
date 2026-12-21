@@ -1,3 +1,4 @@
+import { ParamToast } from "@/components/param-toast";
 import { CircleCheck, Hourglass, TriangleAlert } from "lucide-react";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
@@ -13,6 +14,7 @@ import { getDb } from "@/server/db/client";
 import { requireShareAccess } from "@/server/share/access";
 import { getShareLinkView } from "@/server/share/view";
 import { submitSharedPaymentAction } from "./actions";
+import { PageTransition } from "@/components/page-transition";
 
 function Notice({ icon, children, tone = "info" }: { icon: ReactNode; children: ReactNode; tone?: "info" | "warn" }) {
   return (
@@ -32,10 +34,12 @@ export default async function SharePage({ params, searchParams }: PageProps<"/s/
   if (!access.ok) {
     if (access.limited) {
       return (
-        <section className="sheet mt-4 p-6">
-          <h1 className="font-display text-title">Too many tries</h1>
-          <p className="mt-2 text-muted-foreground">Please wait a few minutes and try again.</p>
-        </section>
+        <PageTransition>
+          <section className="sheet mt-4 p-6">
+            <h1 className="font-display text-title">Too many tries</h1>
+            <p className="mt-2 text-muted-foreground">Please wait a few minutes and try again.</p>
+          </section>
+        </PageTransition>
       );
     }
     notFound(); // the same answer for a wrong, replaced or expired link
@@ -50,66 +54,70 @@ export default async function SharePage({ params, searchParams }: PageProps<"/s/
   const declined = latestPayment?.status === "DECLINED" && view.payable;
 
   return (
-    <div className="flex flex-col gap-6">
-      <header>
-        <p className="text-muted-foreground">{firstName ? `Hi ${firstName}, here's your ambag` : "Your ambag"}</p>
-        <h1 className="font-display text-display mt-1">{share.title}</h1>
-      </header>
+    <PageTransition>
+      <div className="flex flex-col gap-6">
+        <header>
+          <p className="text-muted-foreground">{firstName ? `Hi ${firstName}, here's your ambag` : "Your ambag"}</p>
+          <h1 className="font-display text-display mt-1">{share.title}</h1>
+        </header>
 
-      {view.payable && view.methods.length > 0 ? <EditLockBanner edit={edit} /> : null}
+        {view.payable && view.methods.length > 0 ? <EditLockBanner edit={edit} /> : null}
 
-      <Sticker {...stickerProps(view.statement, now)} />
+        {sent === "1" ? <ParamToast param="sent" message="Payment sent" /> : null}
 
-      {sent === "1" && status === "UNDER_VERIFICATION" ? (
-        <Notice icon={<CircleCheck />}>Sent. The admin will check that the money arrived, then this will show as paid.</Notice>
-      ) : status === "UNDER_VERIFICATION" ? (
-        <Notice icon={<Hourglass />}>Thanks! Your payment is waiting for the admin to check it.</Notice>
-      ) : status === "PAID" ? (
-        <Notice icon={<CircleCheck />}>All settled. Thank you for chipping in!</Notice>
-      ) : status === "CANCELLED" ? (
-        <Notice icon={<CircleCheck />}>This ambag was cancelled. Nothing is owed.</Notice>
-      ) : null}
+        <Sticker {...stickerProps(view.statement, now)} />
 
-      {declined ? (
-        <Notice icon={<TriangleAlert />} tone="warn">
-          Your last report was declined{latestPayment?.declineReason ? `: ${latestPayment.declineReason.replace(/[.\s]+$/, "")}` : ""}. You can report it again below.
-        </Notice>
-      ) : null}
+        {sent === "1" && status === "UNDER_VERIFICATION" ? (
+          <Notice icon={<CircleCheck />}>Sent. The admin will check that the money arrived, then this will show as paid.</Notice>
+        ) : status === "UNDER_VERIFICATION" ? (
+          <Notice icon={<Hourglass />}>Thanks! Your payment is waiting for the admin to check it.</Notice>
+        ) : status === "PAID" ? (
+          <Notice icon={<CircleCheck />}>All settled. Thank you for chipping in!</Notice>
+        ) : status === "CANCELLED" ? (
+          <Notice icon={<CircleCheck />}>This ambag was cancelled. Nothing is owed.</Notice>
+        ) : null}
 
-      <ShareBreakdown share={share} currency={view.statement.currency} collapsed />
+        {declined ? (
+          <Notice icon={<TriangleAlert />} tone="warn">
+            Your last report was declined{latestPayment?.declineReason ? `: ${latestPayment.declineReason.replace(/[.\s]+$/, "")}` : ""}. You can report it again below.
+          </Notice>
+        ) : null}
 
-      {view.payable ? (
-        view.methods.length === 0 ? (
-          <p className="text-muted-foreground">The admin hasn&apos;t set up a payment method yet, so there&apos;s nowhere to send this. Please ask them to add one.</p>
-        ) : (
-          <>
-            <section aria-labelledby="where" className="sheet flex flex-col gap-4 p-5 sm:p-6">
-              <h2 id="where" className="font-display text-title">
-                1. Send the money
-              </h2>
-              <p className="text-muted-foreground">Pay from your own wallet or bank app using one of these, then come back here.</p>
-              <PaymentMethodsList methods={view.methods} qrPath={(id) => `/api/s/${token}/qr/${id}`} />
-            </section>
+        <ShareBreakdown share={share} currency={view.statement.currency} collapsed />
 
-            <section aria-labelledby="report" className="sheet flex flex-col gap-4 p-5 sm:p-6">
-              <h2 id="report" className="font-display text-title">
-                2. Tell us what you sent
-              </h2>
-              <PaymentForm
-                action={submitSharedPaymentAction.bind(null, token)}
-                uncertain="reload"
-                edit={edit}
-                statusUrl={`/api/s/${token}/edit-status`}
-                statementId={view.statement.id}
-                currency={view.statement.currency}
-                outstandingMinor={view.statement.outstandingMinor}
-                methods={view.methods.map((m) => ({ id: m.id, label: m.label, accountName: m.accountName }))}
-                defaultDate={toLocalInputValue(now)}
-              />
-            </section>
-          </>
-        )
-      ) : null}
-    </div>
+        {view.payable ? (
+          view.methods.length === 0 ? (
+            <p className="text-muted-foreground">The admin hasn&apos;t set up a payment method yet, so there&apos;s nowhere to send this. Please ask them to add one.</p>
+          ) : (
+            <>
+              <section aria-labelledby="where" className="sheet flex flex-col gap-4 p-5 sm:p-6">
+                <h2 id="where" className="font-display text-title">
+                  1. Send the money
+                </h2>
+                <p className="text-muted-foreground">Pay from your own wallet or bank app using one of these, then come back here.</p>
+                <PaymentMethodsList methods={view.methods} qrPath={(id) => `/api/s/${token}/qr/${id}`} />
+              </section>
+
+              <section aria-labelledby="report" className="sheet flex flex-col gap-4 p-5 sm:p-6">
+                <h2 id="report" className="font-display text-title">
+                  2. Tell us what you sent
+                </h2>
+                <PaymentForm
+                  action={submitSharedPaymentAction.bind(null, token)}
+                  uncertain="reload"
+                  edit={edit}
+                  statusUrl={`/api/s/${token}/edit-status`}
+                  statementId={view.statement.id}
+                  currency={view.statement.currency}
+                  outstandingMinor={view.statement.outstandingMinor}
+                  methods={view.methods.map((m) => ({ id: m.id, label: m.label, accountName: m.accountName }))}
+                  defaultDate={toLocalInputValue(now)}
+                />
+              </section>
+            </>
+          )
+        ) : null}
+      </div>
+    </PageTransition>
   );
 }

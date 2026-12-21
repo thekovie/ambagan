@@ -25,7 +25,7 @@ export function CopyField({ value, label }: { value: string; label: string }) {
   return (
     <div className="flex gap-2">
       <Input ref={inputRef} readOnly value={value} aria-label={label} onFocus={(e) => e.currentTarget.select()} />
-      <Button type="button" variant="secondary" onClick={copy} className="shrink-0">
+      <Button type="button" variant="secondary" onClick={copy} className="h-12 shrink-0">
         {copied ? <Check data-icon="inline-start" /> : <Copy data-icon="inline-start" />}
         {copied ? "Copied" : "Copy"}
       </Button>

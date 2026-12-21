@@ -2,10 +2,12 @@
 
 import { FilePlus2, TriangleAlert } from "lucide-react";
 import { useActionState, useId, useState } from "react";
+import { guardAction } from "@/lib/stale-action";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
+import { toastOnSuccess } from "@/lib/toast";
 import { generateStatementsAction, type GenerateState } from "./actions";
 
 interface Option {
@@ -15,7 +17,7 @@ interface Option {
 
 /** `periods` is newest first: the first entry is the current month. */
 export function GenerateForm({ periods, plans }: { periods: Option[]; plans: Option[] }) {
-  const [state, action, pending] = useActionState<GenerateState, FormData>(generateStatementsAction, {});
+  const [state, action, pending] = useActionState<GenerateState, FormData>(toastOnSuccess(guardAction(generateStatementsAction), (s) => s.message ?? null), {});
   const [period, setPeriod] = useState(periods[0]?.value ?? "");
   const uid = useId();
   const isBackfill = period !== periods[0]?.value;
@@ -62,9 +64,6 @@ export function GenerateForm({ periods, plans }: { periods: Option[]; plans: Opt
           {state.error}
         </p>
       ) : null}
-      <p role="status" aria-live="polite" className="text-sm font-semibold empty:hidden">
-        {state.message}
-      </p>
 
       <div>
         {isBackfill ? (

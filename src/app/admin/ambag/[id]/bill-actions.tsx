@@ -47,7 +47,7 @@ const guardedCancel = guardAction<CancelBillState>(cancelBillAction, () => ({ er
 
 export function ShareActions({ billId, statementId, name, url, message, open, userId, email, isGuest }: ShareActionsProps) {
   const { copied, copy } = useCopy();
-  const [state, replace] = useActionState<CancelBillState, FormData>(replaceLinkAction, {});
+  const [state, replace] = useActionState<CancelBillState, FormData>(guardAction(replaceLinkAction), {});
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -94,8 +94,8 @@ export function ShareActions({ billId, statementId, name, url, message, open, us
  * form to add an address (they stay a guest) and the request goes out in the same step.
  */
 function RequestControls({ billId, statementId, name, userId, email, isGuest }: { billId: string; statementId: string; name: string; userId: string; email: string | null; isGuest: boolean }) {
-  const [sent, sendAction, sending] = useActionState<RequestState, FormData>(sendRequestAction, {});
-  const [added, addAction, adding] = useActionState<RequestState, FormData>(addGuestEmailAction, {});
+  const [sent, sendAction, sending] = useActionState<RequestState, FormData>(guardAction(sendRequestAction), {});
+  const [added, addAction, adding] = useActionState<RequestState, FormData>(guardAction(addGuestEmailAction), {});
   const result = added.message || added.error ? added : sent;
 
   return (
@@ -119,8 +119,8 @@ function RequestControls({ billId, statementId, name, userId, email, isGuest }: 
             <input type="hidden" name="billId" value={billId} />
             <input type="hidden" name="statementId" value={statementId} />
             <input type="hidden" name="userId" value={userId} />
-            <Input name="email" type="email" inputMode="email" autoComplete="off" required placeholder="name@example.com" aria-label={`Email for ${name}`} className="h-10 w-64" />
-            <Button type="submit" size="sm" variant="secondary" disabled={adding}>
+            <Input name="email" type="email" inputMode="email" autoComplete="off" required placeholder="name@example.com" aria-label={`Email for ${name}`} className="w-full sm:w-64" />
+            <Button type="submit" size="sm" variant="secondary" disabled={adding} className="h-12">
               {adding ? "Sending…" : "Save and email"}
             </Button>
           </form>

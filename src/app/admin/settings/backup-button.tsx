@@ -2,11 +2,12 @@
 
 import { DatabaseBackup } from "lucide-react";
 import { useActionState } from "react";
+import { guardAction } from "@/lib/stale-action";
 import { Button } from "@/components/ui/button";
 import { backUpNowAction, type BackupState } from "./actions";
 
 export function BackupButton() {
-  const [state, action, pending] = useActionState<BackupState>(backUpNowAction, {});
+  const [state, action, pending] = useActionState<BackupState, FormData>(guardAction(backUpNowAction), {});
   return (
     <form action={action} className="flex flex-col items-start gap-3">
       <Button type="submit" variant="secondary" disabled={pending}>

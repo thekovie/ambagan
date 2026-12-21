@@ -59,6 +59,8 @@
   --shadow-dock: var(--sh-dock);
 
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
 }
 
 /* Registered so the sticker's peel can be animated in plain CSS. */
@@ -155,6 +157,16 @@
     /* A focused field is never hidden behind the sticky top bar or the floating dock. */
     scroll-padding-top: 4.5rem;
     scroll-padding-bottom: 9rem;
+  }
+  /* No double-tap-to-zoom delay on controls. (No overscroll-behavior: members have no auto-refresh, so pull-to-refresh is how they refresh.) */
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  label,
+  summary {
+    touch-action: manipulation;
   }
   body {
     /* viewport-fit=cover: keep content out from under the notch in landscape (zero in portrait). */
@@ -331,6 +343,9 @@
   background: var(--pill-bg);
   color: var(--pill-fg);
   white-space: nowrap;
+  transition:
+    background-color var(--duration-base),
+    color var(--duration-base);
 }
 .pill-chip {
   width: 1.15rem;
@@ -425,7 +440,11 @@
   color: var(--muted-foreground);
   transition:
     background-color 0.2s,
-    color 0.2s;
+    color 0.2s,
+    scale var(--duration-fast) var(--ease-out-expo);
+}
+.dock-item:active {
+  scale: 0.98;
 }
 @media (hover: hover) {
   .dock-item:hover {
@@ -637,5 +656,128 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* ---- Toasts: bottom-centre on phones above the dock (and a builder's sticky bar), bottom-right from sm up ---- */
+.toast-viewport {
+  position: fixed;
+  z-index: 50;
+  left: 50%;
+  translate: -50% 0;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+body:has(.dock) .toast-viewport {
+  bottom: calc(6rem + env(safe-area-inset-bottom));
+}
+body:has(.builder-bar) .toast-viewport {
+  bottom: calc(11rem + env(safe-area-inset-bottom));
+}
+@media (min-width: 40rem) {
+  .toast-viewport {
+    left: auto;
+    right: 1rem;
+    translate: none;
+    align-items: flex-end;
+  }
+}
+
+/* ---- Motion: one 150-250 ms vocabulary, only for people who haven't asked for less ---- */
+@media (prefers-reduced-motion: no-preference) {
+  /* Only the guide's jump links glide; site-wide smooth scroll would also animate route scroll-to-top. */
+  html:has([data-smooth-scroll]) {
+    scroll-behavior: smooth;
+  }
+
+  /* Page change: the new page fades in with a small rise. The bar and the dock are named, so they stay put. */
+  ::view-transition-new(.page-in) {
+    animation: page-in var(--duration-base) var(--ease-out-expo) both;
+  }
+  @keyframes page-in {
+    from {
+      opacity: 0;
+      translate: 0 8px;
+    }
+  }
+
+  /* Builder: the revealed step slides in from the side the person is moving towards. */
+  [data-dir="fwd"] > .step-panel:not([hidden]) {
+    animation: step-in-fwd var(--duration-base) var(--ease-out-expo) both;
+  }
+  [data-dir="back"] > .step-panel:not([hidden]) {
+    animation: step-in-back var(--duration-base) var(--ease-out-expo) both;
+  }
+  @keyframes step-in-fwd {
+    from {
+      opacity: 0;
+      translate: 12px 0;
+    }
+  }
+  @keyframes step-in-back {
+    from {
+      opacity: 0;
+      translate: -12px 0;
+    }
+  }
+
+  /* The edit form fading in once the lock is held; the lock banner arriving on a member's page. */
+  .step-in,
+  .lock-banner {
+    animation: rise-in var(--duration-base) var(--ease-out-expo) both;
+  }
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      translate: 0 -6px;
+    }
+  }
+
+  /* Disclosures open and close smoothly where the browser can (otherwise they snap, which is fine). */
+  details {
+    interpolate-size: allow-keywords;
+  }
+  details::details-content {
+    block-size: 0;
+    overflow: clip;
+    overflow-clip-margin: 4px;
+    opacity: 0;
+    transition:
+      block-size var(--duration-base) var(--ease-out-expo),
+      opacity var(--duration-base) var(--ease-out-expo),
+      content-visibility var(--duration-base) allow-discrete;
+  }
+  details[open]::details-content {
+    block-size: auto;
+    opacity: 1;
+  }
+}
+
+/* Page transitions: nothing under the pointer is blocked, and the top bar and dock never animate. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(app-top-bar),
+::view-transition-group(app-dock) {
+  animation: none;
+  z-index: 100;
+}
+::view-transition-old(app-top-bar),
+::view-transition-old(app-dock) {
+  display: none;
+}
+::view-transition-new(app-top-bar),
+::view-transition-new(app-dock) {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
   }
 }

@@ -4,6 +4,7 @@ import { getBrand } from "@/lib/brand";
 import { safeNext } from "@/server/auth/safe-next";
 import { getSessionUser } from "@/server/auth/session";
 import { LoginForm } from "./login-form";
+import { PageTransition } from "@/components/page-transition";
 
 export const generateMetadata = (): Metadata => ({ title: { absolute: getBrand().siteTitle } });
 
@@ -12,5 +13,5 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const user = await getSessionUser();
   if (user) redirect(next ?? (user.role === "ADMIN" ? "/admin/dashboard" : "/dashboard"));
 
-  return <LoginForm next={next} />;
+  return <PageTransition><LoginForm next={next} /></PageTransition>;
 }

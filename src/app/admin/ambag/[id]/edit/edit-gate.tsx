@@ -3,10 +3,22 @@
 import Link from "next/link";
 import { unstable_isUnrecognizedActionError } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { Skeleton } from "@/components/brand/page-skeleton";
 import { STALE_MESSAGE } from "@/lib/action-messages";
 import { claimEditLockAction, releaseEditLockAction, type LockState } from "./actions";
 
 const HEARTBEAT_MS = 60_000;
+
+/** The builder's rough shape (stepper, one sheet) while the lock is being claimed, so the form fades in without a jump. */
+function EditSkeleton() {
+  return (
+    <div role="status" aria-busy="true" className="flex flex-col gap-6">
+      <span className="sr-only">Getting this ambag ready to edit…</span>
+      <Skeleton className="h-12" />
+      <Skeleton className="h-96" />
+    </div>
+  );
+}
 
 /**
  * Holds the edit lock while the form is open, and shows the form only once it is held. Friends opening the ambag
@@ -44,7 +56,7 @@ export function EditGate({ billId, children }: { billId: string; children: React
     };
   }, [billId]);
 
-  if (lock === null) return <p role="status" className="text-muted-foreground">Getting this ambag ready to edit…</p>;
+  if (lock === null) return <EditSkeleton />;
   return (
     <>
       {lock.ok ? null : (
@@ -56,7 +68,7 @@ export function EditGate({ billId, children }: { billId: string; children: React
         </p>
       )}
       {/* Once the form has been shown it stays: a failed renewal must not throw away what was typed. */}
-      {opened ? children : null}
+      {opened ? <div className="step-in">{children}</div> : null}
     </>
   );
 }

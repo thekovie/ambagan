@@ -64,7 +64,7 @@ export function Dock({ variant, pendingCount = 0 }: DockProps) {
   const moreActive = more.some((item) => isActive(pathname, item.href));
 
   return (
-    <nav aria-label={variant === "admin" ? "Admin" : "Main"} className="dock print:hidden">
+    <nav aria-label={variant === "admin" ? "Admin" : "Main"} style={{ viewTransitionName: "app-dock" }} className="dock print:hidden">
       {primary.map((item) => (
         <DockLink key={item.href} item={item} active={isActive(pathname, item.href)} pendingCount={pendingCount} />
       ))}
@@ -98,7 +98,7 @@ export function Dock({ variant, pendingCount = 0 }: DockProps) {
                         onClick={() => setOpen(false)}
                         aria-current={active ? "page" : undefined}
                         className={cn(
-                          "flex min-h-24 flex-col items-center justify-center gap-2 rounded-2xl p-3 text-sm font-semibold transition-colors hover:bg-secondary",
+                          "flex min-h-24 flex-col items-center justify-center gap-2 rounded-2xl p-3 text-sm font-semibold transition-[color,background-color,scale] active:scale-[0.98] hover:bg-secondary",
                           active && "bg-secondary",
                         )}
                       >

@@ -2,6 +2,7 @@
 
 import { Plus } from "lucide-react";
 import { useActionState, useId, useState } from "react";
+import { guardAction } from "@/lib/stale-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,7 +13,7 @@ import { addPaymentMethodAction, type AddMethodState } from "./actions";
 const SUGGESTIONS = ["GCash", "Maya", "MariBank QR Ph", "Bank transfer"];
 
 export function AddMethodForm({ existing }: { existing: string[] }) {
-  const [state, action, pending] = useActionState<AddMethodState, FormData>(addPaymentMethodAction, {});
+  const [state, action, pending] = useActionState<AddMethodState, FormData>(guardAction(addPaymentMethodAction), {});
   const [label, setLabel] = useState("");
   const uid = useId();
   const formRef = useFocusFirstError(state);
@@ -36,7 +37,7 @@ export function AddMethodForm({ existing }: { existing: string[] }) {
             aria-invalid={state.error ? true : undefined}
             aria-describedby={state.error ? `${uid}-error` : undefined}
           />
-          <Button type="submit" disabled={pending} className="sm:shrink-0">
+          <Button type="submit" disabled={pending} className="h-12 sm:shrink-0">
             <Plus data-icon="inline-start" />
             {pending ? "Adding…" : "Add"}
           </Button>

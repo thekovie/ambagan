@@ -1,4 +1,4 @@
-import { Check } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import Link from "next/link";
 import { useId } from "react";
 
@@ -35,8 +35,12 @@ export function MethodPicker({ methods, ticked, onChange }: MethodPickerProps) {
         {methods.map((method) => (
           <label key={method.id} className="relative">
             <input type="checkbox" value={method.id} checked={ticked.includes(method.id)} onChange={(e) => toggle(method.id, e.target.checked)} className="peer sr-only" />
-            <span className="flex min-h-11 cursor-pointer items-center rounded-full border-2 border-input px-4 text-sm font-bold transition-colors peer-checked:border-st-ink peer-checked:bg-st-lilac peer-checked:text-st-ink peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring">
-              {ticked.includes(method.id) ? <Check className="mr-1.5 size-4" aria-hidden="true" /> : null}
+            <span className="flex min-h-11 cursor-pointer items-center rounded-full border-2 border-input px-4 text-sm font-bold transition-[color,background-color,border-color,scale] active:scale-[0.98] peer-checked:border-st-ink peer-checked:bg-st-lilac peer-checked:text-st-ink peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring">
+              {ticked.includes(method.id) ? (
+                <Check className="mr-1.5 size-4" aria-hidden="true" />
+              ) : (
+                <Plus className="mr-1.5 size-4 text-muted-foreground" aria-hidden="true" />
+              )}
               {method.label}
             </span>
           </label>

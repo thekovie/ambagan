@@ -2,6 +2,7 @@
 
 import { ArrowRight } from "lucide-react";
 import { useActionState, useState } from "react";
+import { guardAction } from "@/lib/stale-action";
 import { CodeStep } from "@/components/auth/code-step";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { requestLoginCode, type LoginState } from "./actions";
 
 export function LoginForm({ next }: { next?: string }) {
-  const [state, action, pending] = useActionState<LoginState, FormData>(requestLoginCode, {});
+  const [state, action, pending] = useActionState<LoginState, FormData>(guardAction(requestLoginCode), {});
   // "Use a different email" hides the code step for this result only; the next request replaces `state` and shows it again.
   const [dismissed, setDismissed] = useState<LoginState | null>(null);
 
@@ -33,6 +34,8 @@ export function LoginForm({ next }: { next?: string }) {
             type="email"
             autoComplete="email"
             inputMode="email"
+            enterKeyHint="send"
+            autoCapitalize="none"
             required
             defaultValue={state.email}
             // Back from the code step: put focus where the person continues, not on <body>.

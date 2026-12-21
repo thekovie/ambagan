@@ -2,12 +2,14 @@
 
 import { Trash2 } from "lucide-react";
 import { useActionState, useState } from "react";
+import { guardAction } from "@/lib/stale-action";
 import { Button } from "@/components/ui/button";
+import { toastOnSuccess } from "@/lib/toast";
 import { deletePaymentMethodAction, type DeleteMethodState } from "./actions";
 
 /** Deleting asks twice. A method that past payments point to can only be switched off, and says so instead of offering the button. */
 export function DeleteMethodForm({ id, label, canDelete }: { id: string; label: string; canDelete: boolean }) {
-  const [state, action, pending] = useActionState<DeleteMethodState, FormData>(deletePaymentMethodAction, {});
+  const [state, action, pending] = useActionState<DeleteMethodState, FormData>(toastOnSuccess(guardAction(deletePaymentMethodAction), "Payment method deleted"), {});
   const [confirming, setConfirming] = useState(false);
 
   if (!canDelete) {

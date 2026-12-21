@@ -10,23 +10,23 @@ Profile: lean. Base branch: `main` (squash). Baseline: `.shots/before/` (108 sta
 
 | Slice | Scope | Status |
 |---|---|---|
-| 1 | Guest crash, edit ambag + lock, allowed payment methods (ambag + plan), migration 0006 | Status: landed (PR pending) |
-| 2 | Calendar picker, toasts, motion/transitions, control-size and mobile fixes from the audit | Status: planned |
+| 1 | Guest crash, edit ambag + lock, allowed payment methods (ambag + plan), migration 0006 | Status: landed (PR #73) |
+| 2 | Calendar picker, toasts, motion/transitions, control-size and mobile fixes from the audit | Status: landed (PR pending) |
 
 ## Ask ledger
 
 | # | User's words | Planned change | Slice | Status |
 |---|---|---|---|---|
-| U1 | "do a ui/ux audit and spot problems … patch them properly" | Audit list below (§Audit); every P1/P2 item patched | 2 | planned |
-| U2 | "when setting a date the width is way different" | Replace both native date fields with one `DateField` (calendar popover); width = sibling inputs on every engine | 2 | planned |
-| U3 | "maybe we can use a calendar component instead using native?" | shadcn `Calendar` (react-day-picker) in a base-ui Popover, Manila `YYYY-MM-DD` strings (D1) | 2 | planned |
+| U1 | "do a ui/ux audit and spot problems … patch them properly" | Audit list below (§Audit); every P1/P2 item patched | 2 | done |
+| U2 | "when setting a date the width is way different" | Replace both native date fields with one `DateField` (calendar popover); width = sibling inputs on every engine | 2 | done |
+| U3 | "maybe we can use a calendar component instead using native?" | shadcn `Calendar` (react-day-picker) in a base-ui Popover, Manila `YYYY-MM-DD` strings (D1) | 2 | done |
 | U4 | "when i add a guest user, website crashes for some reason, fix that" | Version-skew protection (`deploymentId`) + guest/create/cancel/plan actions never throw into `error.tsx` (D2) | 1 | done |
 | U5 | "allow me to edit the ambagan page if no one turned in their proof of the payment" | `/admin/ambag/[id]/edit` reusing `BillBuilder`; `updateBill` refuses once any statement is not UNPAID/OVERDUE (D3) | 1 | done |
 | U10 | (D7 answer) "Email them" | "Ambag updated" email to people whose share or due date changed | 1 | done |
 | U6 | "if someone is trying to send their proof … while im editing the amount, put a lock into it or notify them" | Edit lock on the bill while the edit page is open + amount/version check on submit (D4) | 1 | done |
 | U7 | "allow me to choose both on ambagan and shared subscriptions which ones i allow to choose for payments" | Allowed-methods picker on the ambag builder/edit and the plan form; members only see and may submit to those | 1 | done |
-| U8 | "make it feel like an app with best ux possible" | Toasts, page transitions, step/disclosure motion, route skeletons, consistent controls (§Audit) | 2 | planned |
-| U9 | "you can add animations if it makes the experience better" | Motion list in §Audit, all gated on `prefers-reduced-motion: no-preference` (DESIGN.md) | 2 | planned |
+| U8 | "make it feel like an app with best ux possible" | Toasts, page transitions, step/disclosure motion, route skeletons, consistent controls (§Audit) | 2 | done |
+| U9 | "you can add animations if it makes the experience better" | Motion list in §Audit, all gated on `prefers-reduced-motion: no-preference` (DESIGN.md) | 2 | done |
 
 ## Today
 
@@ -48,7 +48,7 @@ Profile: lean. Base branch: `main` (squash). Baseline: `.shots/before/` (108 sta
 4. **Allowed methods**: migration `0006`: `bill.allowed_method_ids` and `subscription.allowed_method_ids` (nullable JSON text; NULL = every active method), `bill.revision int not null default 0`, `bill.editing_until int null`, `bill.editing_by text null`. One resolver `listMethodsForStatement(db, statement)` in `src/server/payments/methods.ts` (allowed ∩ active, ordered by `sortOrder`), Branch on `statement.billId`: set → `bill.allowed_method_ids`; else → the statement's plan column (never the hidden ONE_OFF plan's, left NULL). Sites: `pay/[statementId]/page.tsx:26`, `statements/[id]/page.tsx:40`, `share/view.ts:55` (+ its `payable` branch), `submit.ts:44-46`, `api/s/[token]/qr/[methodId]/route.ts`. The member QR route (`api/payment-methods/[id]/qr`, no statement) stays active-only: the list filters what is shown and accepted, not image secrecy. Deleted ids in a list are ignored by the intersection. Picker: checkbox group "How can they pay you back?" on the builder's first step (STEPS[0]) and in `SubscriptionForm` (new and existing plans; NULL shows all ticked); both save paths require ≥1 active method; no active methods → link to /admin/settings and Next blocked.
 
 ### Slice 2
-See §Audit; built from the same plan in a fresh session.
+See §Slice 2 at the end of this doc.
 
 Rejected: an edit lock alone (a tab opened before the edit still submits the old amount); a version check alone (user asked for a lock/notice *while* editing); join tables for methods (FK cascade work in `deletePaymentMethod` for no user-visible gain); a hand-built calendar (keyboard grid + ARIA is the hard part and react-day-picker already does it).
 
@@ -63,11 +63,11 @@ Rejected: an edit lock alone (a tab opened before the edit still submits the old
 | A5 | P2 | `bill-builder.tsx:161,215,245` | Builder steps swap instantly and jump-scroll | Slide/fade between steps (direction-aware) |
 | A6 | P2 | 10 `<details>` disclosures | Open/close snap | `::details-content` height transition (`interpolate-size: allow-keywords`), chevron already rotates |
 | A7 | P2 | `(auth)`, `/s/[token]`, `/guide` | No `loading.tsx`; elsewhere one generic skeleton | `loading.tsx` for those; list-shaped skeletons for ambag list, payments, statements |
-| A8 | P2 | `ambag/[id]/bill-actions.tsx:118` | Email input `h-10 w-64` (40 px, fixed 256 px) | standard `Input`, `w-full sm:w-64` |
+| A8 | P2 | `ambag/[id]/bill-actions.tsx:122` | Email input `h-10 w-64` (40 px, fixed 256 px) | standard `Input`, `w-full sm:w-64` |
 | A9 | P2 | `notifications/email-controls.tsx:53` | `Button size="xs"` 32 px < 44 px floor | `size="sm"` (44 px) |
 | A10 | P2 | `subscription-form.tsx` | Issue/due-day selects 150 px vs 316 px inputs at 390 | full-width in their grid cell |
 | A11 | P3 | `bill-builder.tsx:289-305` | Per-person split inputs `w-20..w-32` cramped at 320 px | stack amount under name below `sm` |
-| A12 | P3 | `layout.tsx:26-29` | `theme-color` follows OS scheme, not the manual theme toggle | update the meta from the toggle |
+| A12 | P3 | `layout.tsx:27-30` | `theme-color` follows OS scheme, not the manual theme toggle | update the meta from the toggle |
 | A13 | P3 | `globals.css` | No `touch-action: manipulation` on controls; no `overscroll-behavior` on shell | add both |
 | A14 | P3 | lists (ambag, payments, statements, members) | Rows appear with no entrance; status changes snap | staggered fade-in (≤ 8 rows, 30 ms step); status pill colour transition |
 | A15 | P3 | buttons/cards | Press feedback is colour-only | `active:scale-[0.97]` on buttons and tappable cards |
@@ -172,3 +172,144 @@ Edit page = M2 builder with header "Edit ambag", primary button "Save changes". 
 
 - [ ] After slice 1 deploys: migration `0006` runs on start; take a backup first.
 - [ ] Pass `--build-arg NEXT_DEPLOYMENT_ID=$(git rev-parse --short HEAD)` when building the image (otherwise build time is used, which also works).
+
+## Slice 2 — app feel: calendar, toasts, motion, audit fixes
+
+Status: landed (PR pending)
+
+Branch `feat/app-feel` from `main` at `648ea9f`. Baseline: `.shots/before/` (86 states at 390/820/1280, dark at 390 for 5 screens, `.geometry.json` beside each, `measurements.md`). Research brief: researcher report in this session; findings folded in below. Ask-ledger rows U1, U2, U3, U8, U9. Decisions D1 (shadcn Calendar) and D5 (responsive + native feel) still apply.
+
+### Today (re-verified on `648ea9f`)
+
+- Date fields: `bill-builder.tsx:239` (`type="date"`, value posted via hidden `name="dueDate"` at `:192`, `YYYY-MM-DD`); `payment-form.tsx:286-294` (`datetime-local`, `name="transactionDate"`, `YYYY-MM-DDTHH:mm`, regex `src/server/payments/form.ts:44`, OCR writes the same string `src/lib/ocr/apply.ts:45`). Baseline measures both 316×48 = siblings in Chromium (`.shots/before/measurements.md`); the width bug is WebKit/iOS only (intrinsic date sizing; grid cells `bill-builder.tsx:208`, `payment-form.tsx:204` lack `min-w-0`).
+- Due-date rule: past dates refused on create (`create.ts:91`); on edit a past date is kept only if it equals the stored one (`update.ts:97-98`).
+- `react-day-picker`/`date-fns` not installed; React 19.3.0; shadcn style `base-nova` (`components.json:3`) has a `calendar` registry entry. `@base-ui/react` 1.9.0 ships `popover` and `toast`.
+- No toast layer. Success today: banners `?created=1`/`?updated=1` (`ambag/[id]/page.tsx:69-81`, stick on refresh), `?sent=1` (`(member)/payments/page.tsx:29-34`, `s/[token]/page.tsx:63`), inline "Saved."/"Done."/"Created N statements" in 9 forms (list below), silent approve/decline/cancel/deactivate/plan join-leave/add guest.
+- Motion: `tw-animate-css` imported, unused. Buttons already press-scale 0.98 (`button.tsx:8`); cards, dock items, chips, stepper don't. Builder steps are `hidden` sections, instant (`bill-builder.tsx:200,255,286`). 10 `<details>` in 3 styles, snap open. `ViewTransition` available in React 19.3 with no Next config (`next/dist/docs/01-app/02-guides/view-transitions.md`; must wrap in `page.tsx`, layouts don't remount).
+- Stale-action guard (`src/lib/stale-action.ts:12`) covers 5 forms; login, invite, code step, profile, approve/decline, members, settings, statements, notifications forms are unguarded (a throw or a redeploy lands on the error page).
+- Mobile baseline: viewport OK (Next default + `viewportFit: cover`), tap highlight off (`globals.css:152`), hover gated (Tailwind 4 `hover:` = `@media (hover:hover)`), inputs 16px, `dvh` everywhere, safe-area on dock/main. Missing: `touch-action`, `overscroll-behavior`; wrong: `theme-color` ignores the manual theme toggle (`layout.tsx:27-30`, `theme-toggle.tsx:17-25`).
+
+### Audit, completed (P1/P2 are in scope; P3 in scope unless marked "skip")
+
+Original A-rows (§Audit) with corrections: A6 chevron rotates only in 2 of 10; A15 buttons already done, gap is cards/dock/chips/stepper (use DESIGN.md's 0.98, not 0.97); DESIGN.md:195 button sizes are stale (`sm` is 44 px) — fix the doc line.
+
+| # | Pri | Where | Problem | Fix |
+|---|---|---|---|---|
+| F-A | P1 | login, invite, code step, profile, review approve/decline, members, settings, statements, notifications forms | Unguarded actions → error page on throw/redeploy | Wrap in `guardAction`; `InviteAccept` renders `state.error` |
+| F-B | P2 | `edit-lock-banner.tsx:10` + `payment-form.tsx:335` | Lock banner pops in (layout shift) and the form repeats it in other words | Banner slides in; drop the form copy |
+| S-1 | P2 | `edit/edit-gate.tsx:47` | Plain text while claiming lock, then builder pops in | Builder-shaped skeleton, fade in |
+| S-2 | P3 | `edit/page.tsx:53` | Heading "Edit ambag" has no name | "Edit · {title}" |
+| S-3 | P2 | `ambag/[id]/page.tsx:69-81` | `?created/?updated` banners persist on refresh, shift layout | D9 |
+| S-4 | P3 | `ambag/[id]/page.tsx:119` | `aria-label` on a bare span | sr-only text |
+| S-5 | P2 | `method-picker.tsx:38` | Chip width jumps when the check icon appears | Reserve icon space; press feedback |
+| M-1 | P2 | `member-row.tsx:114` | Email input `h-11 w-56` (A8 sibling) | Standard `Input`, `w-full sm:w-56` |
+| M-2/M-3 | P2 | member deactivate/reactivate, plan join/leave, add guest | No success feedback | Toast |
+| M-4 | P3 | `members/page.tsx:35` | Add-friend sheet `max-w-2xl` vs full list | skip |
+| N-2 | P3 | `notifications/page.tsx:65` | 5 tiles in 2 cols → orphan at 390 | Last tile `col-span-2` below `sm` |
+| N-4 | P2 | `notifications/page.tsx:116-119` | Long email clipped silently | `break-all` |
+| N-5 | P3 | `email-controls.tsx:15-21` | Result text shifts the row | Toast |
+| G-1 | P2 | `/guide` | No loading state | `guide/loading.tsx` |
+| G-2 | P3 | `guide/page.tsx:16` | Cards left-stuck ≥820 | `mx-auto` |
+| G-3 | P3 | guide jump links | Instant jump | `scroll-behavior: smooth` under no-preference |
+| G-4 | P2 | `guide/content.ts:93` | Copy predates slice 1 (per-ambag methods, editing) | Update copy |
+| L-1 | P2 | `auth-frame.tsx:24`, `s/[token]/layout.tsx:29` | Privacy link ~28 px tall | `inline-flex min-h-11 items-center` |
+| L-2 | P3 | `privacy/page.tsx:36-41` | Wordmark link no `min-h-11` | add |
+| L-3 | P2 | `(auth)`, `/s/[token]` | No loading state | `loading.tsx` small card skeleton |
+| L-5 | P3 | `code-step.tsx:118` | Empty status line leaves a gap | `empty:hidden` |
+| L-6 | P3 | `login-form.tsx:30-43` | Email field lacks `enterKeyHint`, `autoCapitalize` | add |
+| F-C | P3 | `ambag/[id]/page.tsx:140` | Candy button per review row | skip (one row is the normal case) |
+| N-3 | P3 | notifications filter | Separate Filter press | skip (works, no-JS friendly) |
+
+### Approach
+
+1. **Dates (A1, U2, U3).** `pnpm dlx shadcn add calendar` (adds `react-day-picker`, `date-fns`; fix the `cn` import). New `src/components/date-field.tsx`: `DateField` = trigger styled like `Input` (`h-12 w-full`, calendar icon, "Sat, Dec 27") opening a base-ui Popover (the `dock.tsx:73-89` recipe, same 200 ms open motion) with the Calendar, `min`/`max`, "Today" button; value is the same string state, posted under the existing name. `DateTimeField` = `DateField` + hour and minute `NativeSelect`s (12-h with AM/PM, minutes in 1-min steps) composing `YYYY-MM-DDTHH:mm` into a hidden `name="transactionDate"`; OCR keeps writing the string. Due: `min` = today, or the stored date when editing a past-due bill. Payment: `max` = today, `min` = today − 180 days (`form.ts:12,68` `MAX_PAST_DAYS`); the server accepts up to 24 h ahead (`form.ts:11`), so `max` limits the day only. Grid cells get `min-w-0`.
+   - Calendar `mode="single"` + `required` (re-clicking the selected day can't clear it; `ready` needs `dueDate.length > 0`, `bill-builder.tsx:170`); popover closes on pick; week starts Sunday.
+   - Trigger is `<button type="button">` with the Label's `htmlFor` id, forwarding `aria-invalid`/`aria-describedby` (`useFocusFirstError` targets `[aria-invalid="true"]`, `src/lib/use-focus-first-error.ts:12`; `payment-form.tsx` passes `bad()`/`describe()`).
+   - `YYYY-MM-DD` ↔ Date via local-midnight construction (never `new Date(str)`, which is UTC); `today`/`min`/`max` from `manilaDateKey(new Date())`, not the device date.
+   - Popover `side="bottom"` with flip, `collisionPadding` bottom = `6rem + safe-area` (dock), width `w-[min(21rem,calc(100vw-1.5rem))]` like `dock.tsx`; day cells 44 px.
+   - Pure helpers `toTimeParts`/`fromTimeParts` (12 h ↔ `HH:mm`, 12 AM/12 PM, zero-padded) with a unit test.
+2. **Toasts (A2).** Client `Toaster` (base-ui Toast) in `layout.tsx:44`, `toast()` helper via `createToastManager`. Bottom-centre above the dock and the builder's sticky bars on phones, bottom-right ≥`sm`; 4 s; `role=status`; enter/exit 200 ms. Uses: per D9/D10.
+   - Base-ui 1.9: `ToastRoot` is `role="dialog"`, viewport `role="region" aria-live="polite"` (`toast/root/ToastRoot.js:423`, `viewport/ToastViewport.js:180-181`). Set `timeout={4000}` on the provider. e2e asserts with `getByText` on the toast title.
+   - Fire the toast from the action wrapper/submit handler after the action resolves, never from a component effect (approve/decline/cancel/deactivate revalidate and unmount the row).
+   - Offset: `calc(6rem + env(safe-area-inset-bottom))` on dock pages, plus the sticky step bar inside the builder; `1rem + safe-area` on dockless pages (`(auth)`, `/s/[token]`, `/guide`, `/privacy`).
+   - Copy buttons keep their "Copied" label, no toast.
+3. **Motion (A4–A6, A14, A15, U9).** All under `prefers-reduced-motion: no-preference`, ≤250 ms, `--ease-out-expo`. Page transitions per D8: one `<PageTransition>` = `<ViewTransition enter="page-in" exit="none" default="none">` in each `page.tsx`; `::view-transition-new(.page-in)` keyframe only under no-preference; `::view-transition{pointer-events:none}`; top bar (`app-shell.tsx:34`) and dock (`dock.tsx:67`) get `viewTransitionName` + the doc's anchoring CSS (`::view-transition-group(n){animation:none;z-index:100}`, `::view-transition-old(n){display:none}`, `::view-transition-new(n){animation:none}`). No `transitionTypes`, so no directional slides anywhere. Reduced motion: add the doc's `@media (prefers-reduced-motion: reduce){::view-transition-old(*),::view-transition-new(*),::view-transition-group(*){animation-duration:0s!important;animation-delay:0s!important}}` — the existing rule (`globals.css:632-641`) only matches `*`. Builder steps: keyframe fade + 12 px slide on the revealed section (and the summary `:355` and total chip `:392` with step 2), direction from step change; off-screen step stays `hidden`; the step scroll (`bill-builder.tsx:120`) becomes `behavior:'smooth'` under no-preference, instant otherwise. `<details>`: `interpolate-size: allow-keywords` + `::details-content` height/opacity transition (also zeroed under reduce); unify chevron rotation on the pill style only. Where Safari/Firefox lack `::details-content`/`interpolate-size`, the snap is the accepted fallback. List rows: per D8 (stagger only if page transitions are off). Status pill `transition-colors`. Press `active:scale-[0.98]` on tappable cards, dock items, More-sheet links, chips, stepper. Lock banner (F-B): translate + opacity on mount, its space already in flow (no height animation); no exit animation (it unmounts). Banner reworded to "Kovie is updating this ambag."; the line beside the disabled Send stays: "Sending is paused until Kovie is done." 
+4. **Controls and mobile (A8–A13).** A8/M-1 widths; A9 `size="sm"`; A10 keep Issue/Due day side by side, each select `w-full` in its half (`subscription-form.tsx:141`); A11 below `sm`: row 1 = name + computed amount, row 2 = the input `w-full` (`bill-builder.tsx:327-345`); `sm`+ unchanged; A12 on toggle and in `THEME_INIT` (after `DOMContentLoaded` if the metas aren't parsed yet) set `content` of both `meta[name=theme-color]` to `#1e111b` (dark) or `#fff4f2` (light), literals from `layout.tsx:27-30`; A13 `touch-action: manipulation` on `a, button, input, select, textarea, label, summary`. No `overscroll-behavior` (members and guests have no auto-refresh, `PendingRefresh` is admin-only `app-shell.tsx:54`, so pull-to-refresh is their refresh).
+5. **Loading (A7, G-1, L-3, S-1).** `loading.tsx` for `(auth)`, `/s/[token]`, `/guide`; list-shaped skeletons for ambag list, payments, statements (admin + member); builder skeleton in the edit gate.
+6. **Rest of the audit table** as listed; `guardAction` on every remaining form (F-A).
+
+Rejected: hand-built calendar (D1); `template.tsx` for transitions (undocumented in Next 16.4 docs); framer-motion (CSS + `ViewTransition` cover every listed motion with no dependency).
+
+### Reuse
+
+`guardAction`, base-ui Popover recipe from `dock.tsx`, `Input`/`NativeSelect`/`buttonVariants`, `.skeleton` + `PageSkeleton`, `manilaDateKey`, `toLocalInputValue`, `formatDate`, existing keyframe pattern in `globals.css`.
+
+### Not doing
+
+New colours/fonts; framer-motion; directional slides on browser back/forward (no transition type there); live push; the P3 rows marked skip; changing server date validation.
+
+### States
+
+- DateField: closed (value shown), open, today, disabled past days, past stored due date (edit), keyboard nav, 390 popover fits the viewport above the dock, dark.
+- DateTimeField: OCR-filled, manual, future refused by `max`.
+- Toasts: one, two stacked, dismiss, reduced motion, dark, 390 above dock and above builder sticky bar.
+- Page transitions: forward between dock tabs, refresh (no animation), loading fallback, reduced motion.
+- Builder: step forward/back animation; edit gate skeleton.
+- Details: open/close each of the 3 styles.
+- Lists: first paint stagger; status change colour transition.
+- Login/invite: server error shown inline; stale deploy reload.
+- Widths 390/820/1280, light + dark.
+
+### Decisions
+
+| # | Decision | Options | Recommendation | Answer |
+|---|---|---|---|---|
+| D8 | Page transitions | A: `ViewTransition` in every `page.tsx` (25) via one shared `<PageTransition>` wrapper, cross-fade + 8 px rise, `default="none"` so 60 s refreshes don't animate / B: no route transitions, in-page motion only | A — user asked for app feel; React 19.3 supports it with no config; wrapper keeps it one component | A: fade + rise, no list stagger (user) |
+| D9 | URL-param banners `?created=1`, `?updated=1` (`ambag/[id]/page.tsx:69-81`), `?sent=1` (`(member)/payments/page.tsx:29-34`, `s/[token]/page.tsx:63`) | A: short toast, keep any guidance inline once (created: "copy their link below"), strip the param with `replaceState` / B: toast only / C: leave banners | A — created banner carries guidance a 4 s toast can't hold; stripping fixes refresh-persistence (S-3); e2e `:198` (`/payments\?sent=1/`) and `:432` (`/\?updated=1/`) switch to text asserts | A: toast + keep guidance, strip param (user) |
+| D10 | Inline success text (inventory below) | A: toast the short confirmation; keep inline only the sentences that carry info (fee-applies-later, run summary, emailed address) plus errors and copyable-link panels / B: toast everything, 8 s for informative ones / C: keep all inline, add nothing | A — a 4 s toast loses the informative ones (`subscription-form.tsx:284`, `statements/actions.ts:130`, `ambag/actions.ts:175`); e2e `:147,:178,:289,:485,:491,:495` move to toast text | A: toast short, keep informative inline (user) |
+| D11 | Time input on the payment date | A: hour + minute selects (+AM/PM) beside the calendar / B: keep native `type="time"` | A — native time has the same WebKit sizing problem the user flagged | A: hour/minute/AM-PM selects (user) |
+
+Inline success inventory (D10): `settings/profile-form.tsx:41` "Saved."; `admin/settings/payment-method-form.tsx:131` "Saved."; `subscriptions/subscription-form.tsx:284` fee sentence (informative); `statements/actions.ts:58` "Created N statements"; `statements/actions.ts:130` + `daily-run-panel.tsx:18` run summary (informative); `ambag/actions.ts:175` "Saved, and emailed to …" (informative); `notifications/email-controls.tsx` results; silent today: approve, decline, cancel statement, deactivate/reactivate, plan join/leave, delete method, add guest.
+
+### Assumptions
+
+- Build deviations (user approved): no `loading.tsx` on `/s/[token]` (a loading boundary streams `notFound()` as HTTP 200, breaking the plain-404 private-link contract, e2e `:322`); rotating chevron added to the Settings method-card disclosures; smooth scroll scoped to the guide (`[data-smooth-scroll]`).
+
+- Plan-critic (one pass) settled: copy buttons keep the "Copied" label only; the disabled-Send reason stays beside the button and the banner is reworded so they don't repeat; no `overscroll-behavior` (members have no auto-refresh); Issue/Due day selects stay side by side at full half-width.
+- Toast duration 4 s; error messages stay inline (never toast-only).
+- The calendar week starts Sunday (PH convention).
+- DESIGN.md:195 corrected to real sizes; a "Motion" line added (≤250 ms); new tokens `--duration-fast: 150ms`, `--duration-base: 200ms` added to `globals.css` `@theme` beside `--ease-out-expo` (`:61`).
+- Mobile scope: responsive + native feel (D5, carried from slice 1).
+
+### Mockups (text sketch)
+
+```
+M5 Toast, phone                          M6 Payment date field
+┌────────────────────────────┐           ┌────────────────────────────┐
+│ …page…                     │           │ When did you pay?          │
+│                            │           │ [📅 Mon, Dec 21        ▾]  │
+│  ┌──────────────────────┐  │           │ [ 9 ▾] : [41 ▾]  [PM ▾]    │
+│  │ ✓ Payment approved  ×│  │           │ (filled by the receipt     │
+│  └──────────────────────┘  │           │  reader when it can)       │
+│ [ dock ················· ] │           └────────────────────────────┘
+└────────────────────────────┘
+desktop: same card bottom-right, no dock
+```
+
+### Done when
+
+- `timeout 900 pnpm typecheck && pnpm lint && pnpm test && pnpm build` pass; `pnpm e2e` passes with updated assertions.
+- No date `<input type="date|datetime-local">` left (`grep`). Unit test for the 12 h ↔ `HH:mm` helpers.
+- QA at 390/820/1280 light + dark: every state above; dock and top bar don't flicker during a page transition.
+- WebKit: ad-hoc script (not CI; `playwright.config.ts:27` is chromium-only, WebKit build cached locally) measures the DateField trigger vs its sibling input at 390.
+- Reduced motion: no animation anywhere (emulate `prefers-reduced-motion: reduce`).
+
+### Skills
+
+`DESIGN.md`/`PRODUCT.md`; `frontend-a11y` (calendar grid, toast live region); `mobile-native` (touch-action, overscroll, theme-color); `make-interfaces-feel-better` + `motion-ui` (durations, press, stagger); Next docs `02-guides/view-transitions.md`.
+
+Follow-ups: `.shots/follow-ups.md` (5, slice 2).
+
+### You need to do
+
+- [ ] Nothing for this slice (no migration, no env var).

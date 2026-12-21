@@ -5,9 +5,9 @@ import type { EditStatus } from "@/server/bills";
 export function EditLockBanner({ edit }: { edit: EditStatus }) {
   if (!edit.locked) return null;
   return (
-    <p role="status" className="flex items-start gap-3 rounded-2xl bg-st-butter p-4 font-semibold text-st-ink">
+    <p role="status" className="lock-banner flex items-start gap-3 rounded-2xl bg-st-butter p-4 font-semibold text-st-ink">
       <Lock className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-      {edit.by} is updating this ambag. Sending is paused for a moment.
+      {edit.by} is updating this ambag.
     </p>
   );
 }

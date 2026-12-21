@@ -2,13 +2,15 @@
 
 import { Save } from "lucide-react";
 import { useActionState } from "react";
+import { guardAction } from "@/lib/stale-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { toastOnSuccess } from "@/lib/toast";
 import { updateProfileAction, type ProfileState } from "./actions";
 
 export function ProfileForm({ name, email }: { name: string; email: string }) {
-  const [state, action, pending] = useActionState<ProfileState, FormData>(updateProfileAction, {});
+  const [state, action, pending] = useActionState<ProfileState, FormData>(toastOnSuccess(guardAction(updateProfileAction), (s) => (s.saved ? "Saved" : null)), {});
 
   return (
     <form action={action} className="flex flex-col gap-5">
@@ -37,9 +39,6 @@ export function ProfileForm({ name, email }: { name: string; email: string }) {
           Your sign-in and reminder address. Ask the admin if it needs to change.
         </p>
       </div>
-      <p role="status" aria-live="polite" className="text-sm font-semibold empty:hidden">
-        {state.saved ? "Saved." : null}
-      </p>
       <div>
         <Button type="submit" disabled={pending}>
           <Save data-icon="inline-start" />

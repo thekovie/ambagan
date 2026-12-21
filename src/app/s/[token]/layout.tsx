@@ -29,7 +29,7 @@ export default function ShareLayout({ children }: { children: ReactNode }) {
       </main>
       <footer className="mx-auto w-full max-w-xl px-4 pb-16 text-sm text-muted-foreground sm:px-6">
         {/* A plain link with noreferrer: this page's address is a credential, so it must not reach our own logs as a Referer. */}
-        <a href="/privacy" rel="noreferrer" className="font-semibold underline underline-offset-4">
+        <a href="/privacy" rel="noreferrer" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
           Privacy policy
         </a>
       </footer>

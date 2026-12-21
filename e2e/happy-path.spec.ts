@@ -144,7 +144,7 @@ test("a member is invited, pays with a scanned receipt, and the admin verifies i
     await gcash.getByLabel("Account number or identifier").fill("09171234567");
     await gcash.getByLabel("Show this to members").check();
     await gcash.getByRole("button", { name: "Save" }).click();
-    await expect(gcash.getByText("Saved.")).toBeVisible();
+    await expect(admin.getByText("Saved", { exact: true })).toBeVisible();
   });
 
   await test.step("the admin invites a member, who is emailed an invitation", async () => {
@@ -195,7 +195,8 @@ test("a member is invited, pays with a scanned receipt, and the admin verifies i
     // Only one place to pay: there is nothing to choose, so the form does not ask.
     await expect(member.getByRole("radio", { name: /GCash/ })).toHaveCount(0);
     await member.getByRole("button", { name: "Send for checking" }).click();
-    await expect(member).toHaveURL(/\/payments\?sent=1/);
+    await expect(member.getByText("Payment sent")).toBeVisible();
+    await expect(member).toHaveURL(/\/payments$/);
     await expect(member.getByText("Waiting for check")).toBeVisible();
   });
 
@@ -429,7 +430,7 @@ test("a member is invited, pays with a scanned receipt, and the admin verifies i
     await expect(pageB.getByLabel("Total you paid (₱)")).toBeVisible();
     await within("page B saves its edit", async () => {
       await saveEditedTotal(pageB, "600");
-      await expect(pageB).toHaveURL(/\?updated=1/);
+      await expect(pageB.getByText(/Friends whose amount or due date changed/)).toBeVisible();
     });
     await within("page A's stale save is refused", async () => {
       await saveEditedTotal(pageA, "800");

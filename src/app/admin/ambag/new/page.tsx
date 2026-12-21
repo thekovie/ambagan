@@ -6,6 +6,7 @@ import { pickableMethods } from "@/server/payments/methods";
 import { manilaDateKey } from "@/server/billing/period";
 import { getDb } from "@/server/db/client";
 import { BillBuilder } from "./bill-builder";
+import { PageTransition } from "@/components/page-transition";
 
 export const metadata: Metadata = { title: "New ambag" };
 
@@ -22,15 +23,17 @@ export default async function NewAmbagPage() {
   const defaultDueDate = inAWeek();
 
   return (
-    <div className="flex flex-col gap-6">
-      <header>
-        <Link href="/admin/ambag" className="inline-flex min-h-11 items-center text-sm font-semibold text-muted-foreground underline underline-offset-4">
-          All ambag
-        </Link>
-        <h1 className="font-display text-display mt-2">New ambag</h1>
-        <p className="mt-2 text-muted-foreground">You paid, the group chips in. Three quick steps.</p>
-      </header>
-      <BillBuilder currentUserId={admin.id} billId={billId} defaultDueDate={defaultDueDate} people={people} methods={pickableMethods(getDb())} />
-    </div>
+    <PageTransition>
+      <div className="flex flex-col gap-6">
+        <header>
+          <Link href="/admin/ambag" className="inline-flex min-h-11 items-center text-sm font-semibold text-muted-foreground underline underline-offset-4">
+            All ambag
+          </Link>
+          <h1 className="font-display text-display mt-2">New ambag</h1>
+          <p className="mt-2 text-muted-foreground">You paid, the group chips in. Three quick steps.</p>
+        </header>
+        <BillBuilder currentUserId={admin.id} billId={billId} defaultDueDate={defaultDueDate} people={people} methods={pickableMethods(getDb())} />
+      </div>
+    </PageTransition>
   );
 }

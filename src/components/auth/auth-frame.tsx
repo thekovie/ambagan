@@ -21,7 +21,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
         <div className="sheet p-6 sm:p-8">{children}</div>
         <p className="mx-auto mt-6 max-w-[42ch] text-center text-sm text-muted-foreground">{brand.disclaimer}</p>
         <p className="mt-3 text-center text-sm text-muted-foreground">
-          <a href="/privacy" rel="noreferrer" className="rounded-full bg-background px-3 py-1 font-semibold underline underline-offset-4">
+          <a href="/privacy" rel="noreferrer" className="inline-flex min-h-11 items-center rounded-full bg-background px-3 font-semibold underline underline-offset-4">
             Privacy policy
           </a>
         </p>

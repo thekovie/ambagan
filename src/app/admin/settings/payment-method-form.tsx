@@ -1,8 +1,10 @@
 "use client";
 
+import { toastOnSuccess } from "@/lib/toast";
 import { Save } from "lucide-react";
 import Image from "next/image";
 import { useActionState, useId, useState } from "react";
+import { guardAction } from "@/lib/stale-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,7 +34,7 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 }
 
 export function PaymentMethodForm({ method }: { method: PaymentMethodView }) {
-  const [state, action, pending] = useActionState<MethodFormState, FormData>(savePaymentMethodAction, {});
+  const [state, action, pending] = useActionState<MethodFormState, FormData>(toastOnSuccess(guardAction(savePaymentMethodAction), (s) => (s.saved ? "Saved" : null)), {});
   const uid = useId();
   const formRef = useFocusFirstError(state);
   // The image limit is known here, so a too-big file is turned away on the spot instead of after the upload (which
@@ -127,9 +129,6 @@ export function PaymentMethodForm({ method }: { method: PaymentMethodView }) {
           {state.error}
         </p>
       ) : null}
-      <p role="status" aria-live="polite" className="text-sm font-semibold empty:hidden">
-        {state.saved ? "Saved." : null}
-      </p>
       <div>
         <Button type="submit" disabled={pending}>
           <Save data-icon="inline-start" />

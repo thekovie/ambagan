@@ -21,6 +21,7 @@ import { getStatementForUser } from "@/server/billing/statements";
 import { getDb } from "@/server/db/client";
 import { subscriptions } from "@/server/db/schema";
 import { listMethodsForStatement } from "@/server/payments/methods";
+import { PageTransition } from "@/components/page-transition";
 
 export const metadata: Metadata = { title: "Statement" };
 
@@ -62,64 +63,66 @@ export default async function StatementPage({ params }: PageProps<"/statements/[
   if (statement.status === "CANCELLED") details.push(["Note", "Cancelled by admin. Nothing is owed on this statement."]);
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Print-only letterhead; the on-screen strip below is hidden when printing. */}
-      <div className="hidden items-center justify-between border-b border-border pb-4 print:flex">
-        <Wordmark />
-        <p className="font-display text-title">Statement of Account</p>
-      </div>
-
-      <header className="print:hidden">
-        <Link href="/statements" className="text-sm font-semibold text-muted-foreground underline underline-offset-4">
-          All statements
-        </Link>
-        <h1 className="font-display mt-2 text-display">{share ? statement.subscriptionName : periodLabel(statement.period)}</h1>
-      </header>
-
-      <Sticker className="max-w-2xl print:hidden" {...stickerProps(statement)}>
-        <StatementAction statement={statement} omitView />
-      </Sticker>
-
-      {building && payable ? (
-        <p role="note" className="max-w-2xl rounded-2xl border border-border bg-st-butter p-4 font-semibold text-st-ink print:hidden">
-          Late fees are building up: {formatMinor(building, statement.currency)} so far. Pay or report your payment to stop the clock;
-          whatever has built up is added to your next monthly statement.
-        </p>
-      ) : null}
-
-      {share ? (
-        <div className="max-w-2xl print:hidden">
-          <ShareBreakdown share={share} currency={statement.currency} />
+    <PageTransition>
+      <div className="flex flex-col gap-6">
+        {/* Print-only letterhead; the on-screen strip below is hidden when printing. */}
+        <div className="hidden items-center justify-between border-b border-border pb-4 print:flex">
+          <Wordmark />
+          <p className="font-display text-title">Statement of Account</p>
         </div>
-      ) : null}
 
-      <section aria-labelledby="details" className="sheet flex max-w-2xl flex-col gap-2 p-5 sm:p-6">
-        <h2 id="details" className="font-display text-title">
-          Statement details
-        </h2>
-        <dl className="divide-y divide-border">
-          {details.map(([label, value]) => (
-            <div key={label} className="flex flex-col gap-1 py-3 sm:flex-row sm:justify-between sm:gap-6">
-              <dt className="text-sm font-semibold text-muted-foreground">{label}</dt>
-              <dd className={cn("font-bold sm:text-right", label === "Reference" && "font-mono text-sm")}>{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
+        <header className="print:hidden">
+          <Link href="/statements" className="text-sm font-semibold text-muted-foreground underline underline-offset-4">
+            All statements
+          </Link>
+          <h1 className="font-display mt-2 text-display">{share ? statement.subscriptionName : periodLabel(statement.period)}</h1>
+        </header>
 
-      {payable && (plan?.paymentInstructions || methods.length > 0) ? (
-        <section aria-labelledby="how-to-pay" className="sheet flex max-w-2xl flex-col gap-5 p-5 sm:p-6 print:hidden">
-          <h2 id="how-to-pay" className="font-display text-title">
-            How to pay
+        <Sticker className="max-w-2xl print:hidden" {...stickerProps(statement)}>
+          <StatementAction statement={statement} omitView />
+        </Sticker>
+
+        {building && payable ? (
+          <p role="note" className="max-w-2xl rounded-2xl border border-border bg-st-butter p-4 font-semibold text-st-ink print:hidden">
+            Late fees are building up: {formatMinor(building, statement.currency)} so far. Pay or report your payment to stop the clock;
+            whatever has built up is added to your next monthly statement.
+          </p>
+        ) : null}
+
+        {share ? (
+          <div className="max-w-2xl print:hidden">
+            <ShareBreakdown share={share} currency={statement.currency} />
+          </div>
+        ) : null}
+
+        <section aria-labelledby="details" className="sheet flex max-w-2xl flex-col gap-2 p-5 sm:p-6">
+          <h2 id="details" className="font-display text-title">
+            Statement details
           </h2>
-          {plan?.paymentInstructions ? <p className="whitespace-pre-line">{plan.paymentInstructions}</p> : null}
-          <PaymentMethodsList methods={methods.map(methodCard)} />
+          <dl className="divide-y divide-border">
+            {details.map(([label, value]) => (
+              <div key={label} className="flex flex-col gap-1 py-3 sm:flex-row sm:justify-between sm:gap-6">
+                <dt className="text-sm font-semibold text-muted-foreground">{label}</dt>
+                <dd className={cn("font-bold sm:text-right", label === "Reference" && "font-mono text-sm")}>{value}</dd>
+              </div>
+            ))}
+          </dl>
         </section>
-      ) : null}
 
-      <div>
-        <PrintButton />
+        {payable && (plan?.paymentInstructions || methods.length > 0) ? (
+          <section aria-labelledby="how-to-pay" className="sheet flex max-w-2xl flex-col gap-5 p-5 sm:p-6 print:hidden">
+            <h2 id="how-to-pay" className="font-display text-title">
+              How to pay
+            </h2>
+            {plan?.paymentInstructions ? <p className="whitespace-pre-line">{plan.paymentInstructions}</p> : null}
+            <PaymentMethodsList methods={methods.map(methodCard)} />
+          </section>
+        ) : null}
+
+        <div>
+          <PrintButton />
+        </div>
       </div>
-    </div>
+    </PageTransition>
   );
 }
