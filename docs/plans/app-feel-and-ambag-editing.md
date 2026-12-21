@@ -11,7 +11,7 @@ Profile: lean. Base branch: `main` (squash). Baseline: `.shots/before/` (108 sta
 | Slice | Scope | Status |
 |---|---|---|
 | 1 | Guest crash, edit ambag + lock, allowed payment methods (ambag + plan), migration 0006 | Status: landed (PR #73) |
-| 2 | Calendar picker, toasts, motion/transitions, control-size and mobile fixes from the audit | Status: landed (PR pending) |
+| 2 | Calendar picker, toasts, motion/transitions, control-size and mobile fixes from the audit | Status: landed (PR #74) |
 
 ## Ask ledger
 
@@ -175,7 +175,7 @@ Edit page = M2 builder with header "Edit ambag", primary button "Save changes". 
 
 ## Slice 2 — app feel: calendar, toasts, motion, audit fixes
 
-Status: landed (PR pending)
+Status: landed (PR #74)
 
 Branch `feat/app-feel` from `main` at `648ea9f`. Baseline: `.shots/before/` (86 states at 390/820/1280, dark at 390 for 5 screens, `.geometry.json` beside each, `measurements.md`). Research brief: researcher report in this session; findings folded in below. Ask-ledger rows U1, U2, U3, U8, U9. Decisions D1 (shadcn Calendar) and D5 (responsive + native feel) still apply.
 
@@ -308,7 +308,7 @@ desktop: same card bottom-right, no dock
 
 `DESIGN.md`/`PRODUCT.md`; `frontend-a11y` (calendar grid, toast live region); `mobile-native` (touch-action, overscroll, theme-color); `make-interfaces-feel-better` + `motion-ui` (durations, press, stagger); Next docs `02-guides/view-transitions.md`.
 
-Follow-ups: `.shots/follow-ups.md` (5, slice 2).
+Follow-ups (5, slice 2): #1 button heights and #2 method-chip icon fixed in PR #74; #4 browser-bar colour after navigation fixed in a follow-up PR (`ThemeColorSync`); #3 and #5 measured on a production build and not reproducible (dev StrictMode artifact; ring ≥5px inside).
 
 ### You need to do
 

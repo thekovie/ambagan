@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
+import { ThemeColorSync } from "@/components/theme-color-sync";
 import { Toaster } from "@/components/toaster";
 import { getBrand } from "@/lib/brand";
 import { THEME_COLOR } from "@/lib/theme-color";
@@ -46,6 +47,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-full flex flex-col">{children}
         <Toaster />
+        <ThemeColorSync />
       </body>
     </html>
   );
