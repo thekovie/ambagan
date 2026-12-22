@@ -24,7 +24,7 @@ Source: `enhancement-brief.md`, kept on the owner's machine and not in this publ
 
 ## Slice 1 — Collected amounts and receipt reading
 
-Status: landed (PR pending)
+Status: landed (PR #76)
 
 ### Ask ledger
 
@@ -196,3 +196,213 @@ M4 Second scan after typing                │ Row position  ──────�
 
 ### You need to do
 - [ ] Nothing: no migration and no env var in this slice.
+
+## Slice 2 — Mark as paid, partial payments, waivers, reversal
+
+Status: landed (PR pending)
+
+Start from `origin/main` on a new branch (the local `main` is behind). Paths below are under `src/` unless they start with `tests/`, `docs/`, `drizzle/` or `e2e/`.
+
+### Ask ledger
+
+| # | Their words | Planned change | Status |
+|---|---|---|---|
+| 1 | "Allow administrators to directly mark an individual's Ambag statement as paid without requiring the member or guest to submit a payment report." (§4.1) | "Mark as paid" on each person's card and each statement row | done |
+| 2 | "The outstanding amount is automatically used as the default received amount." (§4.2) | Amount box filled with what is still owed | done |
+| 3 | "Make the action available for eligible unpaid and overdue statements belonging to both registered members and guests." / "Support partially paid statements" (§4.2) | Any UNPAID or OVERDUE statement, monthly or ambag, member or guest | done |
+| 4 | "Actual amount received. Payment method. Actual payment date. Transaction reference. Notes. Actual payer" / "None of these additional details should unnecessarily block a quick settlement." (§4.3) | Amount up front, the rest behind "Add details", all optional | done |
+| 5 | "Do not fabricate a transaction reference." / "Do not fabricate a bank or wallet provider." / "Distinguish the recorded timestamp from the actual transaction date when the latter is unknown." (§4.3) | Stored as empty, shown as "Not specified" and "Recorded Dec 23", never as a payment date | done |
+| 6 | "Do not require uploading a receipt screenshot." (§4.3) | None asked for | done |
+| 7 | "Record the verified amount" / "Create an audit entry." / "Record the administrator responsible." / "Record the source" / "Preserve the original statement and payment history." (§4.4) | A real payment row with `source = ADMIN`, plus an audit entry in the same transaction | done |
+| 8 | "Prevent duplicate collection records." (§4.4) / "Protect against concurrent actions and duplicate approvals." (§4.5) | The form carries its own payment id and the balance it saw; a repeat or a stale balance changes nothing | done |
+| 9 | "The default full outstanding amount must be visible during confirmation." (§4.4) | The amount is in the panel and on the button | done |
+| 10 | "offer the appropriate partial payment, overpayment, or waiver workflow instead of silently treating the statement as fully settled" (§4.4) | Less: "The rest is still owed" or "Waive the rest", neither preselected. More: recorded as overpaid, with a reason | done |
+| 11 | "Approve the existing payment. Correct its details where authorized. Resolve or decline the existing report before recording a separate payment." (§4.5) | With a report waiting, "Review payment" replaces "Mark as paid", and the server refuses too. The amount can be corrected while approving; the reported amount is kept | done |
+| 12 | "Update the member's dashboard immediately." / "private payment link" / "Stop outstanding payment reminders." / "unpaid collection lists" / "settlement progress" / "Send the applicable payment confirmation notification." (§4.6) | Refresh every page after the action; reminders already check status; confirmation email with correct partial wording | done |
+| 13 | "Provide an audited correction or reversal mechanism" / "Do not permanently delete or silently overwrite" / "Record the reversal reason, administrator, timestamp, and resulting balance." (§4.7, §7.3) | "Undo this payment" with a required reason; the row stays, marked Reversed; balance recomputed; audit entry | done |
+| 14 | "Administrator-only." / "Faster than completing the normal member payment-reporting form." / "Protected by an appropriate confirmation step." / "Do not introduce a separate complicated payment-management workflow" (§4.8) | Two presses, inline, no new page | done |
+| 15 | "Allow members to settle one statement through multiple payments. Maintain accurate remaining balances." (§7.1) | One function recomputes the balance from payment rows | done |
+| 16 | "Unpaid. Partially paid. Under verification. Paid. Overdue. Cancelled." / "Handle combinations of pending verification and partial settlement consistently." (§7.1) | "Partly paid" is worked out from the balance (D1) | done |
+| 17 | "Require the administrator to determine whether a mismatched payment represents: A partial payment. An agreed adjustment. An overpayment. An incorrectly reported amount." (§7.2) | Same choice when approving a report, plus the corrected amount | done |
+| 18 | "Outstanding balance waivers." / "Never represent a waived amount as money collected." (§7.2) | "Waive the rest" at payment time or later; kept apart from received everywhere | done |
+| 19 | "Credits. Refunds. Settlement adjustments." (§7.2) | Overpaid is recorded and shown. Credits and refunds are slice 9, as in the roadmap | done |
+| 20 | "provide direct access to that specific payment" / "Preserve the existing Verify page and navigation structure." (§11.4) | "Review payment" opens `/admin/payments#<payment id>` from the ambag card and the statement row | done |
+| 21 | "Prevent unauthorized administrator payment overrides." / "Require server-side validation for all financial mutations." (§17) | `requireAdmin` in the action, admin check again inside the transaction | done |
+| 22 | Tests listed in §19 for overrides, cash, guests, balances, pending, duplicates, reversal, partial payments, migrations, backups | See Done when | done |
+| 23 | "DO NOT redesign the existing user interface." (§2) | Existing disclosure, button, pill and sheet styles | done |
+
+### Today
+
+- Approving always settles: `server/payments/verify.ts:86` sets PAID and 0 owed whatever arrived; `:59-75` needs a note for a different amount. This is the only way to PAID.
+- Five payment columns are NOT NULL (destination, sending app, reference, its normalized copy, date), so cash can't be stored honestly.
+- Declining leaves the balance alone (`verify.ts:146`), so it is already right for partial payments.
+- `settlementOf` derives waived and overpaid correctly, but shows nothing for a partial payment, and `awaitingMinor` is the whole balance even when the report is for less (`lib/settlement.ts:22-32`).
+
+**Things that would corrupt money once partial payments exist:**
+
+| Where | What goes wrong |
+|---|---|
+| `server/bills/update.ts:179`, guard `server/bills/edit-lock.ts:21` | An edit sets everyone's balance back to the full share, and the guard only looks at status. A person who paid 300 of 500 would owe 500 again |
+| `server/billing/statements.ts:32,56,63`, `server/bills/cancel.ts` | A partly paid statement or ambag can be cancelled, and the money received then reads as overpaid |
+| `server/billing/penalty.ts:187-189` | Removing late fees can push the balance below zero |
+| `server/billing/penalty.ts:46-49` | Any report stops the late fee for good, even with a balance left |
+| `server/payments/history.ts:48` | The inner join on method drops a payment with no method |
+| `server/email/notification-copy.ts:158-165` | "is confirmed and the statement is marked paid" is false for a partial payment |
+
+### Approach
+
+**A. Data and rules**
+
+1. **Migration.** Rebuild `payment` once. It is this repo's first table rebuild.
+   - The five columns become nullable.
+   - New: `source` (`MEMBER` default, `ADMIN`), `waived_minor` (default 0), `reported_minor` (what the member said, when the admin corrected it), `payer_name`, `reversed_at`, `reversed_by`, `reversal_reason`. New status value `REVERSED`.
+   - `payment_reference_in_use` becomes `WHERE status NOT IN ('DECLINED','REVERSED')`; recreate all five indexes after the rename. `submitPayment` (`submit.ts:60`) and `recordPayment` treat DECLINED and REVERSED references as free.
+   - Backfill: an approved payment on a PAID statement with a smaller amount gets `waived_minor = statement amount - payment amount`. Without this, past waivers would come back as debt.
+   - Generate with drizzle-kit, then hand-check the SQL. Its `INSERT … SELECT` may name columns the old table lacks; the new columns must be filled with constants. No PRAGMA lines: Drizzle runs all of it in one transaction, where they do nothing. Nothing references `payment.id`, so dropping the old table is safe with foreign keys on.
+2. **Waivers live on the payment row that settled the rest.** A later waiver is an `ADMIN` row with amount 0 and `waived_minor` set. Undoing the row undoes the waiver too, and who, when and why are already columns.
+3. **`server/payments/settle.ts`: `resettle(t, statementId, now)`.** `outstanding = max(0, amount - sum(approved amount + waived))`. Status: CANCELLED stays; a pending report means UNDER_VERIFICATION; 0 owed means PAID; otherwise OVERDUE or UNPAID by due date. Approve, record, waive and undo all call it. Decline keeps its own code. A cancelled statement stays at 0 owed. `settlementOf` takes `pendingMinor`, and `awaitingMinor = min(pending, outstanding)`, supplied by `getBillDetail` and `listStatements`.
+4. **`approvePayment`** takes `receivedMinor` (defaults to what was reported) and `rest: "OWED" | "WAIVE"`. Less without a choice is refused with AMOUNT_MISMATCH, as now. Waiving or overpaying needs a reason (3 to 200 characters); leaving the rest owed doesn't.
+5. **`recordPayment`** in `server/payments/record.ts`: client-made payment id, `expectedOutstandingMinor`, amount, `rest`, and the optional details. All in one immediate transaction. Refusals: not an admin, not found, not open, report waiting, ambag being edited, balance changed, reference already in use, date in the future, reason missing. The id check runs before the status and balance checks: the same id returns `changed: false` only for the same statement, the same amount and a row still APPROVED; anything else is refused. The form takes a new id after every success, or a second partial would be dropped silently. `user_id` stays the statement's owner; the payer is only a name. An empty reference is stored as NULL, never `""`.
+   - Rows are written APPROVED with `submitted_at` and `reviewed_at` = now and `reviewed_by` = the admin. The waiver or overpayment reason goes in `adjustment_note`, the admin's note in `notes`. A chosen method is `destination_method_id` with no sending app.
+   - The admin's date has no time: store that Manila day and show the date only.
+   - Audit metadata includes the resulting balance, and the reported amount when it was corrected.
+6. **`waiveRest`**: the same guards and its own id. Needs money already received; to forgive a whole statement, Cancel already does that.
+7. **`reversePayment`**: approved rows only, reason 3 to 300 characters, idempotent, then `resettle`. Refused while the ambag is being edited or another report is waiting. The reference can be used again. Undoing the last real payment while a separate waiver stands is refused with "Undo the waiver first".
+8. **Money guard.** One helper, `hasMoney(t, statementId)` (an approved row with an amount above 0), used by `findEditBlocker`, `cancelStatementIn`, `cancelBill` and `removeLateFee`. It is added to the existing status checks, which stay, so a waiting report still blocks. Undoing the payment lifts the block. Buttons on screen follow the same rule.
+9. **Late fees** (`lateDaysOf`): a standing report stops the count only when the statement is PAID or UNDER_VERIFICATION. REVERSED is not standing. The end day is the latest effective date among standing rows: for an admin row the given date, else the recorded day; for a member's report the day it was submitted, as now; for a waiver row the day it was made. Not held against the member: days any earlier report spent waiting, and days an undone payment had the statement reading Paid. Those intervals are merged before subtracting, so overlaps count once. A fee already carried to the next statement stays.
+10. **Email.** The approved email says one of: settled, "₱200.00 is still due", or "the remaining ₱100.00 was waived". New `PAYMENT_REVERSED` type (D3). Reminders and "Email request" for a partly paid statement say "₱200.00 left of ₱500.00", not "your share is". `relevance.ts` skips a queued reminder whose amount no longer matches the balance, and a queued confirmation whose payment was undone.
+11. **Erasing a member** also clears `payer_name`.
+
+**B. Screens** (after A)
+
+1. `components/amount-outcome.tsx`: amount box, and the choice and reason that appear when it differs from what is owed. Used by Mark as paid and by the Verify page.
+2. `components/mark-paid.tsx` and `components/payment-entries.tsx` (payments of one statement, with "Undo this payment" and "Waive the rest"). Both serve the ambag card and the statement row; the Verify history reuses the undo form.
+3. "Partly paid" pill and amounts per States.
+4. `id={payment.id}` and `tabIndex={-1}` on each Verify card, with a `:target` outline. The link is a plain `<a href>`: a Next `Link` does not update `:target`.
+5. Copy: member history title and description, dashboard activity line, guide, privacy page, README, `docs/{payments,billing,database,email}.md`, PROJECT_LOG entry, `docs/architecture.md:37,50`.
+6. "Partly paid" is display only: Unpaid's colour with its own icon. The admin status filter is unchanged, so these rows sit under Unpaid or Overdue.
+7. Verify history sorts by the undo date when there is one, so undoing an old payment shows up in the 20 rows.
+
+Rejected: a stored `PARTIALLY_PAID` status. About 25 places compare statuses, several would miss it silently, and it can't also say overdue. Rejected: `statement.waived_minor`. It can't tell which decision made the waiver, so undoing a payment would leave it behind. Rejected: a dialog. The app has none, and inline disclosures are its pattern.
+
+### Reuse
+`settlementOf`, `receivedByStatement` (extended with waived and pending sums), `normalizeReference`, `parsePesosToMinor`, `formatMinor`, `cleanFreeText`, `isActiveAdmin`, `recordAudit`, `notifyPaymentDecided`, `ConfirmButton`, `NativeSelect`, `DateField`, `toastOnSuccess(guardAction(…))`, the `CancelStatement` disclosure, `foldersUpTo` in `tests/helpers/db.ts`.
+
+### Not doing
+- Credits, refunds, one transfer for several statements, editing an ambag someone has paid into: slice 9.
+- An activity history screen and a member page with their payments: slice 7. `/admin/members` has no payment links today and gets none here.
+- Correcting anything but the amount on a member's report: decline it, or approve and undo.
+- Marking several people paid at once.
+- An automatic backup before migrating: the owner takes one (below).
+
+### States
+
+| Screen | State | After |
+|---|---|---|
+| Ambag card | unpaid or overdue | "Mark as paid" outline button; panel per M1 |
+| | partly paid | "Partly paid" pill, or "Overdue" past the due date; "Received ₱300.00 · ₱200.00 left"; Mark as paid filled with ₱200.00; Waive the rest; payments list |
+| | partly paid, report waiting | "Under verification"; received line; "Review payment" to that payment; no Mark as paid |
+| | paid | payments list, each with Undo |
+| | removed or cancelled | no new controls |
+| | copied message | partly paid: "You have ₱200.00 left of ₱500.00 for …" |
+| Ambag page | someone partly paid | tiles from real sums; "waiting for your check" uses the reported amount, at most the balance; Edit and Cancel hidden, with "Someone has already paid" |
+| Statement row (admin) | same as the card | same controls; Cancel hidden once money arrived; "Review payment" when waiting |
+| Panel | amount less, more, zero, not a number | choice shown, reason shown, error, error |
+| | balance changed, report just arrived, being edited, reference in use | message in the panel, typed values kept |
+| Verify card | exact | as today, plus "A different amount arrived?" |
+| | less or more | amount box and choice open (M2) |
+| | opened by link | scrolled to, focused and outlined; if already decided, the page opens at the top |
+| Verify history | recorded by admin, waived, undone | "Recorded by you or another admin", "Waived ₱200.00", "Reversed" with reason; missing reference or method reads "Not specified" |
+| Member dashboard, statements, statement and print, pay page | partly paid | sticker shows what is left, with "₱300.00 of ₱500.00 paid"; pay form filled with what is left |
+| Member payments | recorded by admin, undone | "Recorded by the admin"; "Reversed" with the reason |
+| Any payments list | waiver row (amount 0) | "Waived ₱200.00" with "Undo this waiver", never "₱0.00" |
+| Member dashboard activity | recorded by admin, waived, undone | "Payment recorded by the admin", "₱200.00 waived", "Payment reversed"; never "You reported" |
+| Admin overview stickers | partly paid | shows what is left |
+| Private link | partly paid, paid by admin | same lines; paid state without any report |
+| | latest payment undone | notice with the reason, like a declined report |
+| Names | very long, guest without email | wraps; no email is sent |
+
+Widths 390, 820, 1280, light and dark.
+
+### Decisions
+
+| # | Decision | Options | Recommendation | Answer |
+|---|---|---|---|---|
+| D1 | How a partly paid statement looks | A: "Partly paid" pill, but "Overdue" wins past the due date, and the sticker shows what is left / B: keep "Unpaid", add only the received line | A: §7.1 lists it as a state, and what is left is the number to act on | A: "Partly paid" (user) |
+| D2 | Late fee on a monthly statement after a partial payment | A: keeps counting until the rest is paid / B: stops at the first payment, as the code does now | A: with B, paying ₱1 stops the fee for good (`penalty.ts:46-49`) | A: keeps counting (user) |
+| D3 | Email when a payment is undone | A: email the member with the reason and new balance / B: no email, only shown in the app | A: they already got "Payment confirmed", which is now wrong | A: email them (user) |
+| D5 | What can be corrected while approving a report (§4.5, "Correct its details where authorized") | A: the amount only / B: also method, date and reference | A: the amount is what moves the balance; for the rest, decline, or approve and undo | A: amount only (user) |
+| D4 | Mobile scope | Responsive only / Responsive + native feel / Mobile-first | Responsive + native feel: no baseline gaps found, and slice 1 used it | Responsive + native feel (user) |
+
+**Baseline.** `.shots/before/` (51 shots); running, seeding and reshooting are in `.shots/seed/README.md`.
+
+### Mockups (text sketch, approved by the user)
+
+```
+M1 Mark as paid, open                      M1 amount is less
+┌────────────────────────────────┐         ┌────────────────────────────────┐
+│ Ana            ₱500.00 (Unpaid)│         │ Amount received                │
+│ [Copy link] [Copy message] …   │         │ [ 300.00 ]                     │
+│ [Mark as paid ▾]               │         │ ₱200.00 less than they owe     │
+│ ┌────────────────────────────┐ │         │ ( ) The rest is still owed     │
+│ │ Amount received            │ │         │ ( ) Waive the rest             │
+│ │ [ 500.00 ]                 │ │         │     Why? [               ]     │
+│ │ ▸ Add details (optional)   │ │         │ ▸ Add details (optional)       │
+│ │ [✓ I received ₱500.00]     │ │         │ [✓ I received ₱300.00]         │
+│ └────────────────────────────┘ │         └────────────────────────────────┘
+└────────────────────────────────┘
+
+M1 Add details, open                       M2 Verify card, reported less
+┌────────────────────────────────┐         ┌────────────────────────────────┐
+│ ▾ Add details (optional)       │         │ Expected ₱500.00               │
+│ How      [Not specified     v] │         │ Reported ₱300.00               │
+│          (Cash, your methods)  │         │ Difference ₱200.00 short       │
+│ When     [Not sure          v] │         │ …reference, date, note…        │
+│          (Today, Pick a date)  │         │ Amount that arrived [ 300.00 ] │
+│ Reference number [          ]  │         │ ( ) The rest is still owed     │
+│ Paid by someone else [      ]  │         │ ( ) Waive the rest             │
+│ Note (only admins see it) [ ]  │         │ [✓ Money arrived: approve]     │
+└────────────────────────────────┘         │ Couldn't find it? Decline      │
+                                           └────────────────────────────────┘
+M3 Card, partly paid                       M3 Undo, open
+┌────────────────────────────────┐         ┌────────────────────────────────┐
+│ Ana       ₱500.00 (Partly paid)│         │ ₱300.00 · Cash · Dec 20        │
+│ Received ₱300.00 · ₱200.00 left│         │ ▾ Undo this payment            │
+│ [Copy link] [Copy message] …   │         │ Why? (the member sees this)    │
+│ [Mark as paid ▾]  Waive the rest│        │ [                          ]   │
+│ Payments                       │         │ It stays on record. Ana will   │
+│ ₱300.00 · Cash · Dec 20 · Undo │         │ owe ₱500.00 again.             │
+└────────────────────────────────┘         │ [Undo payment]                 │
+                                           └────────────────────────────────┘
+```
+
+### Assumptions
+- The open panel, with the amount on its button, is the confirmation step, so its button works on one press. It can be undone. Undo and Waive the rest keep the two-press button.
+- Mark as paid also covers monthly statements, not only ambag shares.
+- "Cash" is stored as the sending app with no receiving account.
+- The payer's name and the admin's note are shown to admins only. The undo reason is shown to the member, like a decline reason.
+- The balance shown in the Undo panel is computed from the other payments, not copied from the full share.
+- An admin may enter any past date; the 180-day limit stays for members.
+- A waiver on its own sends no email; undoing one emails the person when they owe again (user, follow-up 1). The reference of an undone payment can be reused, because a common mistake is recording it on the wrong person; Verify then says it was on an undone payment (user, follow-up 2).
+- Payment histories also show the paid date the admin picked (user, follow-up 3).
+- A payment can be recorded for a guest or a deactivated member; email follows the existing rules and skips them.
+
+### Done when
+- `timeout 900 pnpm typecheck`, `pnpm lint`, `pnpm test` pass side by side; then `pnpm build`; then `timeout 1500 pnpm e2e`.
+- Migration test from the previous schema: rows equal before and after, waived backfill, nullable columns, all five indexes with their `WHERE`, `foreign_key_check` clean; a fresh database works; backup and restore of the new schema works.
+- Unit tests: a second partial from the same open panel is recorded; undo refused while a waiver stands; waiver-only rows' wording; record (exact, less owed, less waived, more, cash without reference, guest, member, report waiting, edit lock, stale balance, repeated id, id from another statement, reused reference, non-admin); two partials then paid; waive the rest; undo (with waiver, after two payments, twice, overdue afterwards, reference reused); edit, cancel and remove-late-fee refused once money arrived and allowed after undo; late days for partial, actual date and undone; every email wording; skipped stale reminder; payments with no method still listed.
+- For every sequence of approve, record, waive and undo in one property test: `outstanding = max(0, amount - received - waived)`, never negative.
+- End to end: mark a guest as paid; partial then the rest; undo; "Review payment" lands on the right card.
+- Changed on purpose: `tests/verification.test.ts:105-173`, `tests/payment-mismatch.test.ts:6-22`, the `pay()` helper in `tests/settlement.test.ts`, button names in `e2e/happy-path.spec.ts`.
+- Shots at every state above, paired with `.shots/before/`.
+
+### Skills
+`AGENTS.md` (read the bundled Next docs on forms, server actions and `revalidatePath` first), `DESIGN.md` (candy only for the one action needed now, 44px targets, status is word plus icon plus colour), `PRODUCT.md`; `database-migrations` (rebuild on live data), `security-review` (admin money actions), `frontend-a11y` (disclosures, radio group, errors), `mobile-native`, `e2e-testing`.
+
+### Plan check
+Plan-critic checked the balance arithmetic (partial, waive, overpay, correct, undo in different orders) and found it holds. Its 16 factual fixes are in the text above.
+
+**Contract.** `docs/contracts/partial-payments.md`, 131 scenarios. Open questions: `.shots/follow-ups.md`.
+
+### You need to do
+- [ ] Before deploying: Admin, Settings, "Back up now", and keep a copy off the server. The payment table is rebuilt on first start.

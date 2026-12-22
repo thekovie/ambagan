@@ -3,18 +3,22 @@ import { describeMismatch } from "@/lib/payment-mismatch";
 import { refusalMessage } from "@/server/payments/form-data";
 
 describe("describeMismatch", () => {
-  it("describes a shortfall as waived and fully settled", () => {
+  it("describes a shortfall without settling it", () => {
     const m = describeMismatch(25000, 20000, "PHP");
     expect(m).toMatchObject({ kind: "WAIVED_SHORTFALL", differenceMinor: 5000, differenceLabel: "₱50.00 short" });
-    expect(m.consequence).toContain("waives the ₱50.00 shortfall");
-    expect(m.consequence).toContain("fully settled");
-    expect(m.confirmLabel).toBe("Sure? Waive ₱50.00 and mark paid");
+    expect(m.consequence).toBe("₱50.00 less than they owe");
+    expect(m.confirmLabel).toBe("Sure? Approve");
+  });
+
+  it("says on the confirm button what the choice will do", () => {
+    expect(describeMismatch(25000, 20000, "PHP", "WAIVE").confirmLabel).toBe("Sure? Waive ₱50.00 and mark paid");
+    expect(describeMismatch(25000, 20000, "PHP", "OWED").confirmLabel).toBe("Sure? Record ₱200.00, ₱50.00 still owed");
   });
 
   it("describes an overpayment as accepted, not credited", () => {
     const m = describeMismatch(25000, 27000, "PHP");
     expect(m).toMatchObject({ kind: "ACCEPTED_OVERPAYMENT", differenceMinor: 2000, differenceLabel: "₱20.00 over" });
-    expect(m.consequence).toContain("fully settled");
+    expect(m.consequence).toContain("recorded as overpaid");
     expect(m.consequence).toContain("isn't tracked as credit");
     expect(m.confirmLabel).toBe("Sure? Accept ₱20.00 extra and mark paid");
   });

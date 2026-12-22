@@ -3,11 +3,12 @@ import type { StatementStatus } from "@/lib/enums";
 import { effectiveStatus } from "@/lib/statement-view";
 import type { Db } from "@/server/db/client";
 import { memberships, payments, statements, subscriptions, users } from "@/server/db/schema";
+import { withReceived } from "@/server/payments/received";
 import { periodOf } from "./period";
 import type { Statement } from "./statements";
 
 export interface OverviewTicket {
-  statement: Statement;
+  statement: Statement & { receivedMinor: number };
   memberName: string;
   /** The status members see (unpaid past its due day reads as overdue). */
   status: StatementStatus;
@@ -86,9 +87,10 @@ export function getAdminOverview(db: Db, now = new Date()): AdminOverview {
       .where(or(eq(statements.status, "OVERDUE"), and(eq(statements.status, "UNPAID"), lt(statements.dueAt, now))))
       .get()?.n ?? 0;
 
+  const received = new Map(withReceived(db, cycleRows.map((r) => r.statement)).map((st) => [st.id, st]));
   const tickets = cycleRows
     .map(({ statement, name, email }) => ({
-      statement,
+      statement: received.get(statement.id)!,
       memberName: name?.trim() || email,
       status: effectiveStatus(statement, now),
     }))

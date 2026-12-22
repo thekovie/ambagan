@@ -1,13 +1,16 @@
-import { and, asc, count, desc, eq, ne } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
-import type { PaymentStatus } from "@/lib/enums";
+import type { PaymentSource, PaymentStatus } from "@/lib/enums";
 import { displayEmail } from "@/lib/guest";
 import { cleanFreeText } from "@/lib/names";
 import { describeMismatch } from "@/lib/payment-mismatch";
 import { recordAudit } from "@/server/audit";
+import { isActiveAdmin } from "@/server/bills/create";
 import { notifyPaymentDecided } from "@/server/email/notify";
 import type { Db } from "@/server/db/client";
 import { paymentMethods, payments, statements, users } from "@/server/db/schema";
+import { MAX_AMOUNT_MINOR } from "./form";
+import { resettle } from "./settle";
 import type { Payment } from "./submit";
 
 const asDb = (tx: unknown) => tx as Db;
@@ -15,31 +18,31 @@ const asDb = (tx: unknown) => tx as Db;
 const MIN_REASON_LENGTH = 3;
 const MAX_REASON_LENGTH = 300;
 
-/** Defence in depth: the server actions already require an admin; the domain checks again. */
-function isActiveAdmin(db: Db, userId: string): boolean {
-  const user = db.select({ role: users.role, isActive: users.isActive }).from(users).where(eq(users.id, userId)).get();
-  return user?.role === "ADMIN" && user.isActive;
-}
-
 const MIN_NOTE_LENGTH = 3;
 const MAX_NOTE_LENGTH = 200;
 
 export type ApproveResult =
   | { ok: true; changed: boolean; payment: Payment }
-  | { ok: false; error: "FORBIDDEN" | "NOT_FOUND" | "NOT_PENDING" | "ADJUSTMENT_TOO_SHORT" | "ADJUSTMENT_TOO_LONG" }
+  | { ok: false; error: "FORBIDDEN" | "NOT_FOUND" | "NOT_PENDING" | "INVALID_AMOUNT" | "ADJUSTMENT_TOO_SHORT" | "ADJUSTMENT_TOO_LONG" }
   | { ok: false; error: "AMOUNT_MISMATCH"; expectedMinor: number; submittedMinor: number; currency: string };
 
 /**
- * The admin confirms the money arrived in the receiving account. This is the only way a statement
- * becomes PAID. One immediate transaction: validate, mark the payment approved, settle the
- * statement, audit. Repeating it is harmless.
+ * The admin confirms the money arrived in the receiving account. One immediate transaction: validate, mark the
+ * payment approved, settle the statement, audit. Repeating it is harmless.
  *
- * A different amount needs an explicit adjustment note (the admin accepting it as full settlement);
- * partial payments and allocations are not supported yet.
+ * `receivedMinor` is what actually arrived (default: what was reported). Less than is owed needs a choice: the rest
+ * is still owed, or waived with a note. More needs a note.
  */
 export function approvePayment(
   db: Db,
-  args: { paymentId: string; adminId: string; adjustmentNote?: string | null; now?: Date },
+  args: {
+    paymentId: string;
+    adminId: string;
+    receivedMinor?: number;
+    rest?: "OWED" | "WAIVE";
+    adjustmentNote?: string | null;
+    now?: Date;
+  },
 ): ApproveResult {
   const now = args.now ?? new Date();
 
@@ -49,41 +52,54 @@ export function approvePayment(
 
     const payment = t.select().from(payments).where(eq(payments.id, args.paymentId)).get();
     if (!payment) return { ok: false, error: "NOT_FOUND" };
-    // Idempotent: a double-click or retry finds it already approved and changes nothing.
-    if (payment.status === "APPROVED") return { ok: true, changed: false, payment };
+    // Idempotent: a double-click or retry finds it already approved and changes nothing. A different amount is not a retry.
+    if (payment.status === "APPROVED") {
+      const retry = args.receivedMinor === undefined || args.receivedMinor === payment.amountMinor;
+      return retry ? { ok: true, changed: false, payment } : { ok: false, error: "NOT_PENDING" };
+    }
     if (payment.status !== "PENDING") return { ok: false, error: "NOT_PENDING" };
 
     const statement = t.select().from(statements).where(eq(statements.id, payment.statementId)).get();
     if (!statement || statement.status !== "UNDER_VERIFICATION") return { ok: false, error: "NOT_PENDING" };
 
-    const mismatch = payment.amountMinor !== statement.outstandingMinor;
-    const difference = mismatch ? describeMismatch(statement.outstandingMinor, payment.amountMinor, statement.currency) : null;
+    const received = args.receivedMinor ?? payment.amountMinor;
+    if (!Number.isInteger(received) || received <= 0 || received > MAX_AMOUNT_MINOR) return { ok: false, error: "INVALID_AMOUNT" };
+
+    const expected = statement.outstandingMinor;
+    const short = received < expected;
+    const stillOwed = short && args.rest === "OWED";
+    const waivedMinor = short && args.rest === "WAIVE" ? expected - received : 0;
     const note = (args.adjustmentNote ? cleanFreeText(args.adjustmentNote) : "") || null;
-    if (mismatch && !note) {
-      return {
-        ok: false,
-        error: "AMOUNT_MISMATCH",
-        expectedMinor: statement.outstandingMinor,
-        submittedMinor: payment.amountMinor,
-        currency: statement.currency,
-      };
+    const needsNote = waivedMinor > 0 || received > expected;
+    if ((short && !stillOwed && !waivedMinor) || (needsNote && !note && received > expected)) {
+      return { ok: false, error: "AMOUNT_MISMATCH", expectedMinor: expected, submittedMinor: received, currency: statement.currency };
     }
-    // The note is the only record of why a different amount was accepted: it must be a real one.
-    if (mismatch && note) {
-      if (note.length < MIN_NOTE_LENGTH) return { ok: false, error: "ADJUSTMENT_TOO_SHORT" };
+    // The note is the only record of why money was waived or a larger amount accepted: it must be a real one.
+    if (needsNote) {
+      if (!note || note.length < MIN_NOTE_LENGTH) return { ok: false, error: "ADJUSTMENT_TOO_SHORT" };
       if (note.length > MAX_NOTE_LENGTH) return { ok: false, error: "ADJUSTMENT_TOO_LONG" };
     }
+    const corrected = received !== payment.amountMinor;
 
     // The status check is repeated in the UPDATE so two admins can't both decide the same payment.
     const approved = t
       .update(payments)
-      .set({ status: "APPROVED", reviewedBy: args.adminId, reviewedAt: now, adjustmentNote: mismatch ? note : null })
+      .set({
+        status: "APPROVED",
+        amountMinor: received,
+        reportedMinor: corrected ? payment.amountMinor : null,
+        waivedMinor,
+        reviewedBy: args.adminId,
+        reviewedAt: now,
+        adjustmentNote: needsNote ? note : null,
+      })
       .where(and(eq(payments.id, payment.id), eq(payments.status, "PENDING")))
       .returning()
       .get();
     if (!approved) return { ok: false, error: "NOT_PENDING" };
 
-    t.update(statements).set({ status: "PAID", outstandingMinor: 0 }).where(eq(statements.id, statement.id)).run();
+    const settled = resettle(t, statement.id, now);
+    const difference = received === expected ? null : describeMismatch(expected, received, statement.currency);
     recordAudit(t, {
       actorId: args.adminId,
       action: "payment.approved",
@@ -92,14 +108,17 @@ export function approvePayment(
       metadata: {
         statementId: statement.id,
         reference: statement.reference,
-        amountMinor: payment.amountMinor,
-        expectedMinor: statement.outstandingMinor,
-        adjustment: mismatch ? note : null,
+        amountMinor: received,
+        expectedMinor: expected,
+        adjustment: approved.adjustmentNote,
         differenceMinor: difference?.differenceMinor ?? 0,
-        kind: difference?.kind ?? null,
+        kind: stillOwed ? "PARTIAL" : (difference?.kind ?? null),
+        ...(corrected ? { reportedMinor: payment.amountMinor } : {}),
+        waivedMinor,
+        outstandingMinor: settled.outstandingMinor,
       },
     });
-    notifyPaymentDecided(t, { type: "PAYMENT_APPROVED", payment: approved, statement, now });
+    notifyPaymentDecided(t, { type: "PAYMENT_APPROVED", payment: approved, statement: settled, now });
     return { ok: true, changed: true, payment: approved };
   }, { behavior: "immediate" });
 }
@@ -163,7 +182,7 @@ export interface PreviousAttempt {
   id: string;
   status: PaymentStatus;
   declineReason: string | null;
-  transactionRef: string;
+  transactionRef: string | null;
   amountMinor: number;
 }
 
@@ -185,16 +204,18 @@ export interface PendingPaymentRow {
   /** What the member says they sent. */
   submittedMinor: number;
   amountMatches: boolean;
-  destinationLabel: string;
-  sendingApp: string;
-  transactionRef: string;
-  transactionDate: Date;
+  destinationLabel: string | null;
+  sendingApp: string | null;
+  transactionRef: string | null;
+  transactionDate: Date | null;
   submittedAt: Date;
   notes: string | null;
   /** Earlier declined reports for the same statement. */
   previousAttempts: PreviousAttempt[];
   /** This reference was declined before (possibly for another member): worth a closer look. */
   referenceSeenDeclined: boolean;
+  /** The same for a payment that was undone, whose reference is free to use again. */
+  referenceSeenReversed: boolean;
 }
 
 /** How many payments are waiting for the admin (the badge on the dock's Verify item). */
@@ -209,7 +230,7 @@ export function listPendingPayments(db: Db): PendingPaymentRow[] {
     .from(payments)
     .innerJoin(statements, eq(statements.id, payments.statementId))
     .innerJoin(users, eq(users.id, payments.userId))
-    .innerJoin(paymentMethods, eq(paymentMethods.id, payments.destinationMethodId))
+    .leftJoin(paymentMethods, eq(paymentMethods.id, payments.destinationMethodId))
     .where(eq(payments.status, "PENDING"))
     .orderBy(asc(payments.submittedAt))
     .all();
@@ -227,13 +248,14 @@ export function listPendingPayments(db: Db): PendingPaymentRow[] {
       .where(and(eq(payments.statementId, payment.statementId), eq(payments.status, "DECLINED")))
       .orderBy(asc(payments.submittedAt))
       .all();
-    const referenceSeenDeclined = Boolean(
-      db
-        .select({ id: payments.id })
-        .from(payments)
-        .where(and(eq(payments.transactionRefNorm, payment.transactionRefNorm), eq(payments.status, "DECLINED"), ne(payments.id, payment.id)))
-        .get(),
-    );
+    const referenceSeen = payment.transactionRefNorm
+      ? db
+          .selectDistinct({ status: payments.status })
+          .from(payments)
+          .where(and(eq(payments.transactionRefNorm, payment.transactionRefNorm), inArray(payments.status, ["DECLINED", "REVERSED"])))
+          .all()
+          .map((row) => row.status)
+      : [];
     return {
       id: payment.id,
       userId: payment.userId,
@@ -255,7 +277,8 @@ export function listPendingPayments(db: Db): PendingPaymentRow[] {
       submittedAt: payment.submittedAt,
       notes: payment.notes,
       previousAttempts,
-      referenceSeenDeclined,
+      referenceSeenDeclined: referenceSeen.includes("DECLINED"),
+      referenceSeenReversed: referenceSeen.includes("REVERSED"),
     };
   });
 }
@@ -274,11 +297,22 @@ export interface ReviewedPaymentRow {
   subscriptionName: string;
   /** Set when the statement is a share of an ambag bill. */
   billId: string | null;
-  transactionRef: string;
+  transactionRef: string | null;
+  transactionDate: Date | null;
   reviewedAt: Date | null;
+  source: PaymentSource;
+  waivedMinor: number;
+  reversedAt: Date | null;
+  reversalReason: string | null;
+  /** The member's own figure, when the admin corrected it. */
+  reportedMinor: number | null;
+  sendingApp: string | null;
+  destinationLabel: string | null;
+  statementId: string;
+  statementAmountMinor: number;
 }
 
-/** Verification history: decided payments, newest decision first. */
+/** Verification history: decided, recorded and reversed payments, newest change first. */
 export function listReviewedPayments(db: Db, limit: number): ReviewedPaymentRow[] {
   const reviewer = alias(users, "reviewer");
   return db
@@ -296,14 +330,25 @@ export function listReviewedPayments(db: Db, limit: number): ReviewedPaymentRow[
       subscriptionName: statements.subscriptionName,
       billId: statements.billId,
       transactionRef: payments.transactionRef,
+      transactionDate: payments.transactionDate,
       reviewedAt: payments.reviewedAt,
+      source: payments.source,
+      waivedMinor: payments.waivedMinor,
+      reversedAt: payments.reversedAt,
+      reversalReason: payments.reversalReason,
+      reportedMinor: payments.reportedMinor,
+      sendingApp: payments.sendingApp,
+      destinationLabel: paymentMethods.label,
+      statementId: statements.id,
+      statementAmountMinor: statements.amountMinor,
     })
     .from(payments)
     .innerJoin(statements, eq(statements.id, payments.statementId))
     .innerJoin(users, eq(users.id, payments.userId))
     .leftJoin(reviewer, eq(reviewer.id, payments.reviewedBy))
+    .leftJoin(paymentMethods, eq(paymentMethods.id, payments.destinationMethodId))
     .where(ne(payments.status, "PENDING"))
-    .orderBy(desc(payments.reviewedAt))
+    .orderBy(desc(sql`coalesce(${payments.reversedAt}, ${payments.reviewedAt})`))
     .limit(limit)
     .all()
     .map((row) => ({ ...row, memberEmail: displayEmail(row.memberEmail) }));

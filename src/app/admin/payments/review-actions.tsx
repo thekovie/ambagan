@@ -1,65 +1,83 @@
 "use client";
 
-import { Check, TriangleAlert } from "lucide-react";
-import { useActionState, useId } from "react";
+import { Check } from "lucide-react";
+import { useActionState, useId, useState } from "react";
 import { guardAction } from "@/lib/stale-action";
+import { AmountOutcome, type Rest } from "@/components/amount-outcome";
 import { ConfirmButton } from "@/components/confirm-button";
+import { FormError } from "@/components/form-error";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { keepValues } from "@/lib/keep-values";
+import { parsePesosToMinor } from "@/lib/money";
+import { describeMismatch } from "@/lib/payment-mismatch";
 import { toastOnSuccess } from "@/lib/toast";
 import { approvePaymentAction, declinePaymentAction, type ReviewState } from "./actions";
 
 interface ReviewActionsProps {
   paymentId: string;
   memberName: string;
-  /** Set when the amounts differ: what approving means, and the armed button's text. The admin must write why. */
-  consequence?: string;
-  confirmLabel?: string;
+  owedMinor: number;
+  reportedMinor: number;
+  currency: string;
 }
 
 /** Approve (after checking the receiving account) or decline with a reason. Both need a second press. */
-export function ReviewActions({ paymentId, memberName, consequence, confirmLabel }: ReviewActionsProps) {
+export function ReviewActions({ paymentId, memberName, owedMinor, reportedMinor, currency }: ReviewActionsProps) {
   const [approve, approveAction] = useActionState<ReviewState, FormData>(toastOnSuccess(guardAction(approvePaymentAction), "Payment approved"), {});
   const [decline, declineAction] = useActionState<ReviewState, FormData>(toastOnSuccess(guardAction(declinePaymentAction), "Payment declined"), {});
+  const reported = (reportedMinor / 100).toFixed(2);
+  const [amount, setAmount] = useState(reported);
+  const [rest, setRest] = useState<Rest>("");
   const uid = useId();
+
+  const arrived = parsePesosToMinor(amount);
+  const mismatch = arrived && arrived !== owedMinor ? describeMismatch(owedMinor, arrived, currency, rest) : null;
+  const errorId = approve.error ? `${uid}-approve-error` : undefined;
+  const outcome = (
+    <AmountOutcome
+      label="Amount that arrived"
+      owedMinor={owedMinor}
+      currency={currency}
+      value={amount}
+      onChange={setAmount}
+      rest={rest}
+      onRestChange={setRest}
+      reasonName="adjustmentNote"
+      errorId={errorId}
+    />
+  );
 
   return (
     <div className="flex flex-col gap-4">
-      <form action={approveAction} className="flex flex-col gap-3">
+      <form action={approveAction} onSubmit={keepValues(approveAction)} className="flex flex-col gap-3">
         <input type="hidden" name="paymentId" value={paymentId} />
-        {consequence ? (
-          <div className="flex max-w-md flex-col gap-3">
-            <p id={`${uid}-consequence`} className="flex items-start gap-2 rounded-xl bg-st-butter p-3 text-sm font-bold text-st-ink">
-              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              {consequence}
-            </p>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor={`${uid}-adjustment`}>Why accept a different amount?</Label>
-              <Input
-                id={`${uid}-adjustment`}
-                name="adjustmentNote"
-                required
-                minLength={3}
-                maxLength={200}
-                autoComplete="off"
-                placeholder="e.g. We agreed on this amount"
-                aria-describedby={`${uid}-consequence`}
-              />
-            </div>
-          </div>
-        ) : null}
-        {approve.error ? (
-          <p role="alert" className="text-sm font-semibold text-destructive">
-            {approve.error}
-          </p>
-        ) : null}
+        {reportedMinor === owedMinor ? (
+          <details
+            // Closing it means "as reported": a required field left inside would block Approve with nothing to see.
+            onToggle={(e) => {
+              if (e.currentTarget.open) return;
+              setAmount(reported);
+              setRest("");
+            }}
+          >
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold underline underline-offset-4">
+              A different amount arrived?<span className="sr-only"> (from {memberName})</span>
+            </summary>
+            <div className="mt-2 max-w-md">{outcome}</div>
+          </details>
+        ) : (
+          <div className="max-w-md">{outcome}</div>
+        )}
+        <FormError id={`${uid}-approve-error`} message={approve.error} />
         <div>
           <ConfirmButton
             variant="candy"
-            className={consequence ? "h-auto min-h-11 whitespace-normal py-2 max-sm:w-full" : undefined}
+            className="h-auto min-h-11 whitespace-normal py-2 max-sm:w-full"
+            aria-describedby={errorId}
             confirmLabel={
               <>
-                {confirmLabel ?? "Sure? Mark paid"}
+                {mismatch?.confirmLabel ?? "Sure? Mark paid"}
                 <span className="sr-only"> for {memberName}</span>
               </>
             }
@@ -72,7 +90,7 @@ export function ReviewActions({ paymentId, memberName, consequence, confirmLabel
       </form>
 
       <details>
-        <summary className="cursor-pointer text-sm font-semibold underline underline-offset-4 marker:hidden">
+        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold underline underline-offset-4 marker:hidden">
           Couldn&apos;t find it? Decline<span className="sr-only"> payment from {memberName}</span>
         </summary>
         <form action={declineAction} className="mt-3 flex max-w-md flex-col gap-3 rounded-xl bg-secondary p-4">

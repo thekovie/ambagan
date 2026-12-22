@@ -1,9 +1,10 @@
 import { and, desc, eq, gt, gte, inArray, isNull, lt } from "drizzle-orm";
-import type { PaymentStatus, StatementStatus } from "@/lib/enums";
+import type { PaymentSource, PaymentStatus, StatementStatus } from "@/lib/enums";
 import { displayEmail } from "@/lib/guest";
 import { recordAudit } from "@/server/audit";
 import type { Db } from "@/server/db/client";
 import { payments, penalties, statements, subscriptions, users } from "@/server/db/schema";
+import { hasMoney } from "@/server/payments/received";
 import { daysBetween, manilaDateKey } from "./period";
 
 type Plan = typeof subscriptions.$inferSelect;
@@ -33,29 +34,60 @@ export interface ReportedPayment {
   status: PaymentStatus;
   submittedAt: Date;
   reviewedAt: Date | null;
+  source?: PaymentSource;
+  /** When the money moved; only an admin's date moves the day counting stops. */
+  transactionDate?: Date | null;
+  amountMinor?: number;
+  waivedMinor?: number;
+  reversedAt?: Date | null;
+}
+
+const effectiveDate = (p: ReportedPayment): Date => (p.source === "ADMIN" && p.transactionDate) || p.submittedAt;
+
+/** The stretches during which approved (and not yet undone) rows covered the whole amount. */
+function paidSpans(payments: ReportedPayment[], amountMinor: number, now: Date): [Date, Date][] {
+  const approved = payments.filter((p) => (p.status === "APPROVED" || p.status === "REVERSED") && p.reviewedAt);
+  const times = approved.flatMap((p) => [p.reviewedAt!.getTime(), ...(p.reversedAt ? [p.reversedAt.getTime()] : [])]).sort((a, b) => a - b);
+  return times.flatMap((time, i): [Date, Date][] => {
+    const covered = approved
+      .filter((p) => p.reviewedAt!.getTime() <= time && (!p.reversedAt || p.reversedAt.getTime() > time))
+      .reduce((sum, p) => sum + (p.amountMinor ?? 0) + (p.waivedMinor ?? 0), 0);
+    return covered >= amountMinor ? [[new Date(time), new Date(times[i + 1] ?? now.getTime())]] : [];
+  });
 }
 
 /**
- * Days a statement was late, counted in Manila days after its due day. Counting stops the day the member reported
- * paying (a report that stands: waiting or approved), and the days a report spent waiting before the admin declined it
- * are not held against the member. A cancelled statement is never late.
+ * Days a statement was late, counted in Manila days after its due day. Counting stops at the latest report or payment
+ * that stands, but only while the statement is paid or waiting for the admin: a partial payment keeps it running. The
+ * days a report spent waiting, and the days an undone payment had the statement reading Paid, are not held against the
+ * member. A cancelled statement is never late.
  */
-export function lateDaysOf(input: { dueAt: Date; status: StatementStatus; now: Date; payments: ReportedPayment[] }): number {
+export function lateDaysOf(input: { dueAt: Date; status: StatementStatus; now: Date; payments: ReportedPayment[]; amountMinor?: number }): number {
   if (input.status === "CANCELLED") return 0;
   const dueKey = manilaDateKey(input.dueAt);
-  const standing = input.payments.filter((p) => p.status !== "DECLINED").sort((a, b) => b.submittedAt.getTime() - a.submittedAt.getTime())[0];
+  const standing = input.payments.filter((p) => p.status === "PENDING" || p.status === "APPROVED").map((p) => effectiveDate(p).getTime());
   // A statement marked paid with no report on file cannot be dated, so it is not penalised.
-  if (!standing && input.status === "PAID") return 0;
-  const endKey = standing ? manilaDateKey(standing.submittedAt) : manilaDateKey(input.now);
+  if (standing.length === 0 && input.status === "PAID") return 0;
+  const stopped = standing.length > 0 && (input.status === "PAID" || input.status === "UNDER_VERIFICATION");
+  const endKey = manilaDateKey(stopped ? new Date(Math.max(...standing)) : input.now);
+  const late = daysBetween(dueKey, endKey);
+  if (late <= 0) return 0;
 
-  let late = daysBetween(dueKey, endKey);
-  for (const declined of input.payments) {
-    if (declined.status !== "DECLINED" || !declined.reviewedAt) continue;
-    const from = [manilaDateKey(declined.submittedAt), dueKey].sort().at(-1)!;
-    const to = [manilaDateKey(declined.reviewedAt), endKey].sort()[0];
-    late -= Math.max(0, daysBetween(from, to));
+  const waiting = input.payments
+    .filter((p) => p.status !== "PENDING" && p.reviewedAt)
+    .map((p): [Date, Date] => [p.submittedAt, p.reviewedAt!]);
+  const spans = input.amountMinor === undefined ? waiting : [...waiting, ...paidSpans(input.payments, input.amountMinor, input.now)];
+  // Days after the due day, clipped to the days counted; overlapping stretches are only forgiven once.
+  const offsets = spans
+    .map(([from, to]) => [Math.max(0, daysBetween(dueKey, manilaDateKey(from))), Math.min(late, daysBetween(dueKey, manilaDateKey(to)))])
+    .sort((a, b) => a[0] - b[0]);
+  let forgiven = 0;
+  let reached = 0;
+  for (const [from, to] of offsets) {
+    forgiven += Math.max(0, to - Math.max(from, reached));
+    reached = Math.max(reached, to);
   }
-  return Math.max(0, late);
+  return late - forgiven;
 }
 
 interface Scope {
@@ -94,7 +126,7 @@ function accrueIn(t: Db, now: Date, scope: Scope): number {
   const ids = candidates.map((c) => c.statement.id);
   const existing = new Map(t.select().from(penalties).where(inArray(penalties.statementId, ids)).all().map((p) => [p.statementId, p]));
   const reports = new Map<string, ReportedPayment[]>();
-  for (const p of t.select({ statementId: payments.statementId, status: payments.status, submittedAt: payments.submittedAt, reviewedAt: payments.reviewedAt }).from(payments).where(inArray(payments.statementId, ids)).all()) {
+  for (const p of t.select().from(payments).where(inArray(payments.statementId, ids)).all()) {
     reports.set(p.statementId, [...(reports.get(p.statementId) ?? []), p]);
   }
 
@@ -102,7 +134,7 @@ function accrueIn(t: Db, now: Date, scope: Scope): number {
   for (const { statement, plan } of candidates) {
     const row = existing.get(statement.id);
     if (row && (row.appliedToStatementId || row.waivedAt)) continue;
-    const lateDays = lateDaysOf({ dueAt: statement.dueAt, status: statement.status, now, payments: reports.get(statement.id) ?? [] });
+    const lateDays = lateDaysOf({ dueAt: statement.dueAt, status: statement.status, now, payments: reports.get(statement.id) ?? [], amountMinor: statement.amountMinor });
     const amountMinor = penaltyFor(lateDays, ruleOf(plan));
     if (!row) {
       if (amountMinor === 0) continue;
@@ -171,7 +203,7 @@ export function waivePenalty(db: Db, input: { penaltyId: string; actorId: string
   }, { behavior: "immediate" });
 }
 
-export type RemoveLateFeeResult = { ok: true } | { ok: false; error: "NOT_FOUND" | "NO_LATE_FEE" | "NOT_EDITABLE" };
+export type RemoveLateFeeResult = { ok: true } | { ok: false; error: "NOT_FOUND" | "NO_LATE_FEE" | "NOT_EDITABLE" | "HAS_MONEY" };
 
 /**
  * Takes the late fees off a statement nobody has paid or reported paying yet, and excuses them for good.
@@ -185,6 +217,7 @@ export function removeLateFee(db: Db, input: { statementId: string; actorId: str
     if (!current) return { ok: false, error: "NOT_FOUND" };
     if (current.penaltyMinor <= 0) return { ok: false, error: "NO_LATE_FEE" };
     if (current.status !== "UNPAID" && current.status !== "OVERDUE") return { ok: false, error: "NOT_EDITABLE" };
+    if (hasMoney(t, current.id)) return { ok: false, error: "HAS_MONEY" };
     t.update(statements)
       .set({ amountMinor: current.amountMinor - current.penaltyMinor, outstandingMinor: current.outstandingMinor - current.penaltyMinor, penaltyMinor: 0 })
       .where(eq(statements.id, current.id))

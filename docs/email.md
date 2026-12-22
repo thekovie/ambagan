@@ -34,13 +34,14 @@ After deploying, open **Admin → Emails** and press **Send me a test email**. I
 | `DUE_TOMORROW`, `DUE_TODAY`, `OVERDUE` | member | reminders, never for paid or under-verification statements (the daily job, see billing.md) |
 | `PAYMENT_RECEIVED` | member | they reported a payment |
 | `ADMIN_VERIFY_REQUEST` | every active admin | a payment needs checking |
-| `PAYMENT_APPROVED`, `PAYMENT_DECLINED` | member | the admin decided (a decline includes the reason) |
-| `ADMIN_DUPLICATE_ATTEMPT` | every active admin | a member tried to report a reference that another member already reported (once per pair) |
+| `PAYMENT_APPROVED`, `PAYMENT_DECLINED` | member | the admin decided or recorded a payment (says what is still due or was waived; a decline includes the reason) |
+| `PAYMENT_REVERSED` | member | the admin undid a payment or a waiver (reason and new balance); for a waiver, only when something is owed again |
+| `ADMIN_DUPLICATE_ATTEMPT` | every active admin | a member tried to report a reference another member already reported, or that was recorded for them (once per pair) |
 | `PAYMENT_DETAILS_CHANGED` | every other active member and admin | the account holder, number or QR of an active payment method changed, or a method was switched on (says what changed, never the new details) |
 | `TEST` | the admin | the test button |
 | `LOGIN`, `INVITATION` | the person | sent **directly**, see below |
 
-Deactivated members are not emailed. Whether a message is still worth sending is checked **twice**: when it is queued, and again right before it is sent, because it may have waited out an SMTP outage. If the statement has been paid, put under verification or cancelled meanwhile, a reminder is not sent; if the member was deactivated, nothing is sent; a "please verify" for a payment that has since been decided is not sent. Such messages end as **Skipped** (never retried) and show on the Emails page with the reason. Payment notifications are written to the queue **inside the same database transaction** as the payment change: if the change rolls back there is no email, and if the mail server is down the change still stands.
+Deactivated members are not emailed. Whether a message is still worth sending is checked **twice**: when it is queued, and again right before it is sent, because it may have waited out an SMTP outage. If the statement has been paid, put under verification or cancelled meanwhile, or the balance has changed, a reminder is not sent; a confirmation for a payment undone meanwhile is not sent; if the member was deactivated, nothing is sent; a "please verify" for a payment that has since been decided is not sent. Such messages end as **Skipped** (never retried) and show on the Emails page with the reason. Payment notifications are written to the queue **inside the same database transaction** as the payment change: if the change rolls back there is no email, and if the mail server is down the change still stands.
 
 ## The queue
 

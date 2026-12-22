@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { EmptyState } from "@/components/empty-state";
 import { PaymentPill } from "@/components/payment-pill";
-import { formatDateTime } from "@/lib/dates";
+import { formatDateTime, formatShortDate } from "@/lib/dates";
 import { formatMinor } from "@/lib/money";
 import { requireUser } from "@/server/auth/session";
 import { statementTitle } from "@/lib/statement-view";
@@ -26,7 +26,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
       <div className="flex max-w-2xl flex-col gap-8">
         <header>
           <h1 className="font-display text-display">Payment history</h1>
-          <p className="mt-3 text-muted-foreground">Every payment you&apos;ve reported, and what the admin decided.</p>
+          <p className="mt-3 text-muted-foreground">Every payment you reported or the admin recorded, and where each one stands.</p>
         </header>
 
         {sent === "1" ? <ParamToast param="sent" message="Payment sent" /> : null}
@@ -35,7 +35,7 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
           <EmptyState
             icon={<History />}
             title="No payments yet"
-            description="When you report a payment it shows up here with its status."
+            description="When you report a payment, or the admin records one, it shows up here with its status."
           />
         ) : (
           <ul className="flex flex-col gap-3">
@@ -43,7 +43,9 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
               <li key={row.id} className="sheet flex flex-col gap-2 p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="font-display text-title">{formatMinor(row.amountMinor, row.currency)}</p>
+                    <p className="font-display text-title">
+                      {row.amountMinor === 0 ? `Waived ${formatMinor(row.waivedMinor, row.currency)}` : formatMinor(row.amountMinor, row.currency)}
+                    </p>
                     <Link
                       href={`/statements/${row.statementId}`}
                       className="font-semibold underline underline-offset-4"
@@ -53,10 +55,23 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
                   </div>
                   <PaymentPill status={row.status} />
                 </div>
+                {row.amountMinor === 0 ? null : (
+                  <>
+                    <p className="text-sm text-muted-foreground">
+                      {row.destinationLabel ? `${row.sendingApp ?? "Paid"} to ${row.destinationLabel}` : (row.sendingApp ?? "Method not specified")} · {row.transactionRef ? <>reference <span className="font-mono">{row.transactionRef}</span></> : "reference not specified"}
+                    </p>
+                    {row.waivedMinor > 0 ? <p className="text-sm font-semibold">{formatMinor(row.waivedMinor, row.currency)} waived</p> : null}
+                  </>
+                )}
                 <p className="text-sm text-muted-foreground">
-                  {row.sendingApp} to {row.destinationLabel} · reference <span className="font-mono">{row.transactionRef}</span>
+                  {row.source === "ADMIN" ? "Recorded by the admin" : "Reported"} {formatDateTime(row.submittedAt)}
+                  {row.source === "ADMIN" && row.transactionDate ? ` · Paid ${formatShortDate(row.transactionDate)}` : ""}
                 </p>
-                <p className="text-sm text-muted-foreground">Reported {formatDateTime(row.submittedAt)}</p>
+                {row.status === "REVERSED" ? (
+                  <p className="text-sm font-semibold break-words">
+                    Reversed{row.reversedAt ? ` ${formatDateTime(row.reversedAt)}` : ""}: {row.reversalReason}
+                  </p>
+                ) : null}
                 {row.status === "DECLINED" && row.declineReason ? (
                   <p className="text-sm font-semibold">
                     Reason: {row.declineReason.replace(/[.\s]+$/, "")}.

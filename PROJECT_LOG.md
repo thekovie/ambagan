@@ -825,3 +825,10 @@ Residual, accepted: someone behind the same carrier-NAT address or IPv6 /64 can 
 - **Stale facts fixed:** the stack line still named React Email (removed in the email PR) and the test count said 433; both corrected in the README and `docs/testing.md`.
 - **Open for the owner:** the repo has no LICENSE file. A public repo without one is "all rights reserved" by default, so others may not legally reuse it. Left for the owner to choose (MIT is the usual pick for something like this); the README deliberately has no license badge or section until then.
 - **Not verified:** the README's Coolify steps (Dockerfile build, port 3000, volume at `/data`) follow the Dockerfile; there is still no Coolify-specific guide or tested restore procedure.
+
+## 2026-12-23 — Mark as paid, part payments, waivers and undo (feat/mark-as-paid-partials)
+
+- **Requested:** let the admin record money nobody reported, accept part payments without calling the bill settled, waive a balance, and undo a mistake. Choices made with the owner: a "Partly paid" pill (Overdue still wins), late fees keep counting after a part payment, undoing emails the member, only the amount can be corrected while approving.
+- **Data:** the `payment` table is rebuilt once (the first table rebuild here). Columns that cash doesn't have are nullable, waivers live on the payment row that settled the rest, and past accepted-for-less approvals are backfilled as waived. The balance is recomputed from the rows in one function. **Take a backup before deploying.**
+- **Screens:** Mark as paid, the payments list, Waive the rest and Undo are inline disclosures on the ambag card and the statement row. The Verify page takes a corrected amount and opens at the card that "Review payment" points to. A waiver is never shown as money received.
+- **Privacy:** the payer's name and admin notes appear only on admin pages; erasing a member clears both.

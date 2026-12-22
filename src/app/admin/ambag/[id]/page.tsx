@@ -3,17 +3,20 @@ import { CircleCheck, Info, Pencil } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { PaymentControls } from "@/components/payment-entries";
 import { StatusPill } from "@/components/status-pill";
 import { buttonVariants } from "@/components/ui/button";
 import { getEnv } from "@/env";
 import { formatDate } from "@/lib/dates";
 import { formatMinor } from "@/lib/money";
-import { differenceNote, settlementNote, settlementOf, settlementTotals } from "@/lib/settlement";
+import { differenceNote, isPartlyPaid, receivedLine, settlementNote, settlementOf, settlementTotals } from "@/lib/settlement";
+import { shownStatus } from "@/lib/statement-view";
 import { cn } from "@/lib/utils";
 import { requireAdmin } from "@/server/auth/session";
 import { isPlaceholderEmail } from "@/lib/guest";
 import { findEditBlocker, getBillDetail } from "@/server/bills";
 import { getDb } from "@/server/db/client";
+import { pickableMethods } from "@/server/payments/methods";
 import { shareLinkPath } from "@/server/share/token";
 import { CancelBillForm, ShareActions } from "./bill-actions";
 import { PageTransition } from "@/components/page-transition";
@@ -40,6 +43,7 @@ export default async function AmbagDetailPage({ params, searchParams }: PageProp
   const money = (minor: number) => formatMinor(minor, bill.currency);
   const totals = settlementTotals(rows);
   const difference = differenceNote(totals, bill.currency);
+  const methods = pickableMethods(getDb());
   const blocker = bill.cancelledAt ? null : findEditBlocker(getDb(), bill.id);
   // People taken out in an edit sort last; in a cancelled ambag every row is cancelled, so none count as removed.
   const isRemoved = (status: string) => !bill.cancelledAt && status === "CANCELLED";
@@ -90,7 +94,7 @@ export default async function AmbagDetailPage({ params, searchParams }: PageProp
         {blocker ? (
           <p role="note" className="flex items-start gap-3 rounded-2xl bg-secondary p-4 font-semibold">
             <Info className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-            {blocker.name} reported a payment, so this can&apos;t be edited.
+            {blocker.paid ? "Someone has already paid into this. Undo their payment first." : `${blocker.name} reported a payment, so this can't be edited.`}
           </p>
         ) : null}
 
@@ -122,9 +126,13 @@ export default async function AmbagDetailPage({ params, searchParams }: PageProp
           <ul className="flex flex-col gap-3">
             {shown.map((row) => {
               const url = `${appUrl}${shareLinkPath(row)}`;
-              const received = settlementNote(settlementOf(row), bill.currency);
+              const partly = isPartlyPaid(row);
+              const received = partly ? receivedLine(row, bill.currency) : settlementNote(settlementOf(row), bill.currency);
               const first = row.memberName.split(/\s+/)[0];
-              const message = `Hi ${first}! Your ambag for ${bill.title} is ${money(row.amountMinor)}, due ${formatDate(bill.dueAt)}. See how it was split and how to pay: ${url}`;
+              const owes = partly
+                ? `You have ${money(row.outstandingMinor)} left of ${money(row.amountMinor)} for ${bill.title}`
+                : `Your ambag for ${bill.title} is ${money(row.amountMinor)}`;
+              const message = `Hi ${first}! ${owes}, due ${formatDate(bill.dueAt)}. See how it was split and how to pay: ${url}`;
               if (isRemoved(row.status)) {
                 return (
                   <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-dashed border-input p-4 text-muted-foreground sm:p-5">
@@ -142,22 +150,23 @@ export default async function AmbagDetailPage({ params, searchParams }: PageProp
               return (
                 <li key={row.id} className="sheet flex flex-col gap-3 p-4 sm:p-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <span className="font-display text-xl">{row.memberName}</span>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <span className="font-display min-w-0 text-xl break-words">{row.memberName}</span>
                       {row.isGuest ? <span className="rounded-full bg-st-butter px-2.5 py-0.5 text-xs font-bold text-st-ink">Guest</span> : null}
                     </div>
                     <div className="flex items-center gap-3">
                       <span className="font-bold tabular-nums">{money(row.amountMinor)}</span>
-                      <StatusPill status={row.status} />
+                      <StatusPill status={shownStatus(row)} />
                     </div>
                   </div>
                   {received ? <p className="text-sm text-muted-foreground tabular-nums">{received}</p> : null}
                   {row.status === "UNDER_VERIFICATION" ? (
                     <div className="flex flex-wrap items-center gap-3">
                       <p className="text-sm text-muted-foreground">{first} says they paid. Check your account, then approve it.</p>
-                      <Link href="/admin/payments" className={cn(buttonVariants({ variant: "candy" }))}>
-                        Review payment
-                      </Link>
+                      {/* A plain link: a Next <Link> doesn't update :target on the Verify page. */}
+                      <a href={`/admin/payments#${row.pendingPaymentId}`} className={cn(buttonVariants({ variant: "candy" }))}>
+                        Review payment<span className="sr-only"> from {row.memberName}</span>
+                      </a>
                     </div>
                   ) : null}
                   <ShareActions
@@ -170,6 +179,19 @@ export default async function AmbagDetailPage({ params, searchParams }: PageProp
                     userId={row.userId}
                     email={isPlaceholderEmail(row.memberEmail) ? null : row.memberEmail}
                     isGuest={row.isGuest}
+                  />
+                  <PaymentControls
+                    statementId={row.id}
+                    name={first}
+                    status={row.status}
+                    amountMinor={row.amountMinor}
+                    outstandingMinor={row.outstandingMinor}
+                    receivedMinor={row.receivedMinor}
+                    currency={bill.currency}
+                    payments={row.payments}
+                    methods={methods}
+                    recordId={crypto.randomUUID()}
+                    waiveId={crypto.randomUUID()}
                   />
                 </li>
               );

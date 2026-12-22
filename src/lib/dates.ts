@@ -45,6 +45,11 @@ export function toLocalInputValue(date: Date): string {
 /** "Sat, Oct 10" */
 export const formatDate = (date: Date): string => plain(short.format(date));
 
+const monthDay = new Intl.DateTimeFormat("en-US", { timeZone: TIMEZONE, month: "short", day: "numeric" });
+
+/** "Oct 10" */
+export const formatShortDate = (date: Date): string => plain(monthDay.format(date));
+
 /** "October 10, 2026" */
 export const formatLongDate = (date: Date): string => plain(long.format(date));
 

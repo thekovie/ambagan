@@ -8,6 +8,7 @@ import { PaymentMethodsList } from "@/components/payment-methods-list";
 import { ShareBreakdown } from "@/components/share-breakdown";
 import { Sticker } from "@/components/sticker";
 import { toLocalInputValue } from "@/lib/dates";
+import { reversedNotice } from "@/lib/payment-entry";
 import { settlementNote } from "@/lib/settlement";
 import { stickerProps } from "@/lib/statement-view";
 import { editStatusFor } from "@/server/bills";
@@ -53,6 +54,7 @@ export default async function SharePage({ params, searchParams }: PageProps<"/s/
   const { share, status, latestPayment } = view;
   const received = settlementNote(view.settlement, view.statement.currency);
   const edit = editStatusFor(getDb(), view.statement, now);
+  const reversed = view.payable ? reversedNotice(latestPayment) : null;
   const declined = latestPayment?.status === "DECLINED" && view.payable;
 
   return (
@@ -83,6 +85,12 @@ export default async function SharePage({ params, searchParams }: PageProps<"/s/
         {declined ? (
           <Notice icon={<TriangleAlert />} tone="warn">
             Your last report was declined{latestPayment?.declineReason ? `: ${latestPayment.declineReason.replace(/[.\s]+$/, "")}` : ""}. You can report it again below.
+          </Notice>
+        ) : null}
+
+        {reversed ? (
+          <Notice icon={<TriangleAlert />} tone="warn">
+            {reversed}
           </Notice>
         ) : null}
 

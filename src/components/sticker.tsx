@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 
 export interface StickerProps {
   status: StatementStatus;
+  /** e.g. "₱300.00 of ₱500.00 paid": set when partly paid, `amountMinor` being what is left. */
+  paidLine?: string;
   subscriptionName: string;
   /** e.g. "October 2026" */
   periodLabel: string;
@@ -29,6 +31,7 @@ export interface StickerProps {
  */
 export function Sticker({
   status,
+  paidLine,
   subscriptionName,
   periodLabel,
   amountMinor,
@@ -53,7 +56,7 @@ export function Sticker({
           <p className="min-w-0 text-sm font-bold">
             {subscriptionName} · {periodLabel}
           </p>
-          <StatusPill status={status} />
+          <StatusPill status={paidLine && status === "UNPAID" ? "PARTLY_PAID" : status} />
         </div>
         <p
           className={cn(
@@ -63,6 +66,7 @@ export function Sticker({
         >
           {formatMinor(amountMinor, currency)}
         </p>
+        {paidLine ? <p className="mt-2 text-sm font-bold">{paidLine}</p> : null}
         <p className="mt-2 text-sm font-semibold">
           {dateLabel}
           <span className="mx-2 opacity-80" aria-hidden="true">

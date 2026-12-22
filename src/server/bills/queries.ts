@@ -5,7 +5,7 @@ import type { StatementStatus } from "@/lib/enums";
 import { effectiveStatus } from "@/lib/statement-view";
 import type { Db } from "@/server/db/client";
 import { bills, statements, users } from "@/server/db/schema";
-import { receivedByStatement } from "@/server/payments/received";
+import { noPayments, paymentSummaries, type PaymentSummary } from "@/server/payments/received";
 
 type Bill = typeof bills.$inferSelect;
 type StatementRow = typeof statements.$inferSelect;
@@ -65,11 +65,10 @@ export function listParticipants(db: Db): Participant[] {
     }));
 }
 
-export interface BillDetailRow extends StatementRow {
+export interface BillDetailRow extends StatementRow, PaymentSummary {
   memberName: string;
   memberEmail: string;
   isGuest: boolean;
-  receivedMinor: number;
   /** What the person sees: an unpaid statement past its due day reads as overdue. */
   status: StatementStatus;
 }
@@ -91,14 +90,14 @@ export function getBillDetail(db: Db, billId: string, now = new Date()): BillDet
     .innerJoin(users, eq(users.id, statements.userId))
     .where(eq(statements.billId, billId))
     .all();
-  const received = receivedByStatement(db, found.map((row) => row.statement.id));
+  const summaries = paymentSummaries(db, found.map((row) => row.statement.id));
   const rows = found
     .map(({ statement, name, email, isGuest }) => ({
       ...statement,
       memberName: name?.trim() || email,
       memberEmail: email,
       isGuest,
-      receivedMinor: received.get(statement.id) ?? 0,
+      ...(summaries.get(statement.id) ?? noPayments()),
       status: effectiveStatus(statement, now),
     }))
     .sort((a, b) => a.memberName.localeCompare(b.memberName));

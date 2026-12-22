@@ -485,6 +485,77 @@ test("a member is invited, pays with a scanned receipt, and the admin verifies i
     await within("the statement card shows the new amount", () => expect(member.getByText("₱300.00").first()).toBeVisible());
   });
 
+  await test.step("mark as paid: a guest in full, a friend in part, then undo and review a report", async () => {
+    await admin.goto("/admin/ambag/new");
+    await admin.getByLabel("Name it so friends recognise it").fill("Cash night");
+    await admin.getByLabel("Total you paid (₱)").fill("900");
+    await admin.getByRole("button", { name: "Next" }).click();
+    await admin.getByRole("checkbox", { name: "Ana Reyes" }).check();
+    await admin.getByText("Add a friend who has no account").click();
+    await admin.getByLabel("Name", { exact: true }).fill("Lola Nena");
+    await admin.getByRole("button", { name: "Add friend" }).click();
+    await expect(admin.getByRole("checkbox", { name: /Lola Nena/ })).toBeChecked();
+    await admin.getByRole("button", { name: "Next" }).click();
+    await admin.getByRole("button", { name: "Create ambag" }).click();
+    await expect(admin.getByRole("heading", { level: 1, name: "Cash night" })).toBeVisible();
+    const billPath = new URL(admin.url()).pathname;
+
+    const row = (name: string) => admin.getByRole("listitem").filter({ hasText: name }).first();
+    const markAsPaid = (name: string) => row(name).locator("summary").filter({ hasText: "Mark as paid" });
+
+    await within("a guest is marked as paid in one press", async () => {
+      await markAsPaid("Lola Nena").click();
+      await row("Lola Nena").getByRole("button", { name: /I received ₱300\.00/ }).click();
+      await expect(row("Lola Nena").getByText("Paid", { exact: true })).toBeVisible();
+      await expect(markAsPaid("Lola Nena")).toHaveCount(0);
+    });
+
+    await within("a part payment, then the rest from the same open panel", async () => {
+      await markAsPaid("Ana Reyes").click();
+      await row("Ana Reyes").getByLabel("Amount received").fill("100");
+      await row("Ana Reyes").getByLabel("The rest is still owed").check();
+      await row("Ana Reyes").getByRole("button", { name: /I received ₱100\.00/ }).click();
+      await expect(row("Ana Reyes").getByText("Received ₱100.00 · ₱200.00 left")).toBeVisible();
+      await expect(row("Ana Reyes").getByText("Partly paid")).toBeVisible();
+      await expect(row("Ana Reyes").getByLabel("Amount received")).toHaveValue("200.00");
+      await row("Ana Reyes").getByRole("button", { name: /I received ₱200\.00/ }).click();
+      await expect(row("Ana Reyes").getByText("Paid", { exact: true })).toBeVisible();
+    });
+
+    await within("the second payment is undone", async () => {
+      const second = row("Ana Reyes").locator("li").filter({ hasText: "₱200.00 · Not specified" });
+      await second.locator("summary").click();
+      await second.getByLabel("Why? (the member sees this)").fill("Recorded twice");
+      await second.getByRole("button", { name: "Undo payment" }).click();
+      await second.getByRole("button", { name: "Sure? Undo payment" }).click();
+      await expect(row("Ana Reyes").getByText("Received ₱100.00 · ₱200.00 left")).toBeVisible();
+      await expect(row("Ana Reyes").getByText("Reason: Recorded twice")).toBeVisible();
+    });
+    await waitForMail(MEMBER, /payment was reversed/);
+
+    await member.goto("/statements");
+    await expect(member.getByText("₱100.00 of ₱300.00 paid")).toBeVisible();
+    await member.getByRole("link", { name: /Cash night/ }).click();
+    await member.getByRole("link", { name: /Pay now/ }).first().click();
+    await member.getByLabel("Reference number").fill("CASH 7777 8888");
+    await member.getByRole("button", { name: "Send for checking" }).click();
+    await expect(member).toHaveURL(/\/payments/);
+
+    await within("Review payment lands on that card", async () => {
+      await admin.goto(billPath);
+      await row("Ana Reyes").getByRole("link", { name: /Review payment/ }).click();
+      await expect(admin).toHaveURL(/\/admin\/payments#.+/);
+      const card = admin.locator(`[id="${new URL(admin.url()).hash.slice(1)}"]`);
+      await expect(card).toContainText("Ana Reyes");
+      await expect(card).toBeInViewport();
+      await expect(card).toBeFocused();
+      expect(await card.evaluate((el) => el.matches(":target"))).toBe(true);
+      // Its top, with the person's name, is clear of the sticky header.
+      const header = await admin.getByRole("banner").boundingBox();
+      await expect.poll(async () => (await card.boundingBox())!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
+    });
+  });
+
   await test.step("the admin's email log shows what was sent", async () => {
     await admin.goto("/admin/notifications");
     await expect(admin.getByText(/Payment approved/).first()).toBeVisible();

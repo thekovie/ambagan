@@ -5,7 +5,7 @@ import type { Db } from "@/server/db/client";
 import { displayEmail } from "@/lib/guest";
 import { cleanFreeText } from "@/lib/names";
 import { statements, users } from "@/server/db/schema";
-import { receivedByStatement } from "@/server/payments/received";
+import { hasMoney, noPayments, paymentSummaries, withReceived, type PaymentSummary } from "@/server/payments/received";
 
 export type Statement = typeof statements.$inferSelect;
 
@@ -25,14 +25,14 @@ export function markOverdue(db: Db, now = new Date()): number {
 
 export type CancelResult =
   | { ok: true }
-  | { ok: false; error: "NOT_FOUND" | "REASON_REQUIRED" | "REASON_TOO_LONG" | "NOT_CANCELLABLE" };
+  | { ok: false; error: "NOT_FOUND" | "REASON_REQUIRED" | "REASON_TOO_LONG" | "NOT_CANCELLABLE" | "HAS_MONEY" };
 
 export const MIN_REASON_LENGTH = 3;
 export const MAX_REASON_LENGTH = 200;
 export const CANCELLABLE: StatementStatus[] = ["UNPAID", "OVERDUE"];
 
 /**
- * Cancels a statement nobody has paid or reported paying. The amount is kept for history,
+ * Cancels a statement nobody has paid into or reported paying. The amount is kept for history,
  * the outstanding balance drops to zero, and the cycle stays used (it is never regenerated).
  */
 export function cancelStatement(
@@ -54,6 +54,7 @@ export function cancelStatementIn(
   const current = t.select().from(statements).where(eq(statements.id, input.statementId)).get();
   if (!current) return { ok: false, error: "NOT_FOUND" };
   if (!CANCELLABLE.includes(current.status)) return { ok: false, error: "NOT_CANCELLABLE" };
+  if (hasMoney(t, current.id)) return { ok: false, error: "HAS_MONEY" };
   if (reason.length < MIN_REASON_LENGTH) return { ok: false, error: "REASON_REQUIRED" };
   if (reason.length > MAX_REASON_LENGTH) return { ok: false, error: "REASON_TOO_LONG" };
 
@@ -77,24 +78,24 @@ export function cancelStatementIn(
 }
 
 /** Ownership is part of the query: another member's statement id simply returns null. */
-export function getStatementForUser(db: Db, userId: string, statementId: string): Statement | null {
-  return (
-    db
-      .select()
-      .from(statements)
-      .where(and(eq(statements.id, statementId), eq(statements.userId, userId)))
-      .get() ?? null
-  );
+export function getStatementForUser(db: Db, userId: string, statementId: string): (Statement & { receivedMinor: number }) | null {
+  const row = db
+    .select()
+    .from(statements)
+    .where(and(eq(statements.id, statementId), eq(statements.userId, userId)))
+    .get();
+  return row ? withReceived(db, [row])[0] : null;
 }
 
 /** Newest cycle first; cancelled statements stay visible for history. */
-export function listStatementsForUser(db: Db, userId: string): Statement[] {
-  return db
+export function listStatementsForUser(db: Db, userId: string): (Statement & { receivedMinor: number })[] {
+  const rows = db
     .select()
     .from(statements)
     .where(eq(statements.userId, userId))
     .orderBy(desc(statements.period), desc(statements.createdAt))
     .all();
+  return withReceived(db, rows);
 }
 
 export interface StatementFilters {
@@ -108,7 +109,7 @@ export interface StatementFilters {
   limit?: number;
 }
 
-export type AdminStatementRow = Statement & { memberName: string | null; memberEmail: string; receivedMinor: number };
+export type AdminStatementRow = Statement & { memberName: string | null; memberEmail: string } & PaymentSummary;
 
 /**
  * Status filters follow what the UI displays: an UNPAID statement past its due day counts as
@@ -138,11 +139,11 @@ export function listStatements(db: Db, filters: StatementFilters): AdminStatemen
     .orderBy(desc(statements.period), users.email)
     .limit(filters.limit ?? 500)
     .all();
-  const received = receivedByStatement(db, rows.map((r) => r.statement.id));
+  const summaries = paymentSummaries(db, rows.map((r) => r.statement.id));
   return rows.map((r) => ({
     ...r.statement,
     memberName: r.memberName,
     memberEmail: displayEmail(r.memberEmail),
-    receivedMinor: received.get(r.statement.id) ?? 0,
+    ...(summaries.get(r.statement.id) ?? noPayments()),
   }));
 }

@@ -6,6 +6,8 @@ export interface SettlementInput {
   amountMinor: number;
   outstandingMinor: number;
   receivedMinor: number;
+  /** What a report waiting for the admin says was sent; absent means the whole balance. */
+  pendingMinor?: number;
 }
 
 export interface Settlement {
@@ -26,7 +28,7 @@ export function settlementOf(st: SettlementInput): Settlement {
     collectibleMinor,
     receivedMinor: st.receivedMinor,
     outstandingMinor: st.outstandingMinor,
-    awaitingMinor: st.status === "UNDER_VERIFICATION" ? st.outstandingMinor : 0,
+    awaitingMinor: st.status === "UNDER_VERIFICATION" ? Math.min(st.pendingMinor ?? st.outstandingMinor, st.outstandingMinor) : 0,
     waivedMinor: Math.max(0, gap),
     overpaidMinor: Math.max(0, -gap),
   };
@@ -53,6 +55,27 @@ export function differenceNote({ waivedMinor, overpaidMinor }: Settlement, curre
     overpaidMinor > 0 ? `${formatMinor(overpaidMinor, currency)} overpaid` : null,
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+/** Some money has arrived and some is still owed. */
+export function isPartlyPaid(st: { amountMinor: number; outstandingMinor?: number; receivedMinor?: number }): boolean {
+  const { amountMinor, outstandingMinor = amountMinor, receivedMinor = 0 } = st;
+  return receivedMinor > 0 && outstandingMinor > 0 && outstandingMinor < amountMinor;
+}
+
+/** "Received ₱300.00 · ₱200.00 left" */
+export function receivedLine(st: { receivedMinor: number; outstandingMinor: number }, currency: string): string {
+  return `Received ${formatMinor(st.receivedMinor, currency)} · ${formatMinor(st.outstandingMinor, currency)} left`;
+}
+
+/** What a statement would owe if this row were undone, worked out from the other approved rows. */
+export function owedWithout(
+  amountMinor: number,
+  rows: { id: string; status: string; amountMinor: number; waivedMinor: number }[],
+  id: string,
+): number {
+  const covered = rows.filter((r) => r.status === "APPROVED" && r.id !== id).reduce((sum, r) => sum + r.amountMinor + r.waivedMinor, 0);
+  return Math.max(0, amountMinor - covered);
 }
 
 /** What arrived and how it differed, or null when the payment matched (or nothing has settled). */

@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   description: "What ambagan keeps about you, why, who sees it, and your rights under the Data Privacy Act of 2012 (Republic Act No. 10173).",
 };
 
-const UPDATED = "24 October 2026";
+const UPDATED = "23 December 2026";
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
@@ -74,6 +74,11 @@ export default function PrivacyPage() {
               you add one. The admin uses these to check that the money arrived.
             </li>
             <li>
+              <strong>Payments the admin records for you,</strong> such as cash: the amount, and if the admin adds them, how and when you
+              paid, the reference number, the name of someone who paid for you and a private note. Any amount waived, and why a payment was
+              undone, are kept too.
+            </li>
+            <li>
               <strong>Sign-in details:</strong> one-time sign-in codes and links, and a session while you are signed in.
             </li>
             <li>
@@ -91,7 +96,7 @@ export default function PrivacyPage() {
 
         <Section id="why" title="Why, and on what basis">
           <p>
-            Only to run the group&apos;s shared bills: issue statements, take and check payment reports, and send reminders. We rely on your{" "}
+            Only to run the group&apos;s shared bills: issue statements, take, check and record payments, and send reminders. We rely on your{" "}
             <strong>consent</strong>, given when you accept your invitation or use ambagan, and on what is needed to carry out the arrangement
             you joined. We do not sell or rent your information, show ads, build profiles of you or run analytics trackers.
           </p>
@@ -166,7 +171,8 @@ export default function PrivacyPage() {
             <a href={`mailto:${contact}`} className="font-semibold underline underline-offset-4">
               {contact}
             </a>
-            . If you leave the group, ask the admin to remove your personal data: your name, email, sign-in links and notes are deleted, and your
+            . If you leave the group, ask the admin to remove your personal data: your name, email, sign-in links, the notes on your payments
+            and the name of anyone recorded as paying for you are deleted, and your
             past statements and payments stay in the group&apos;s records but no longer say who you were. Old backups still hold your details
             until they roll off.
           </p>

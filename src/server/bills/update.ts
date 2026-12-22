@@ -51,7 +51,7 @@ export type UpdateBillResult =
         | "UNKNOWN_PARTICIPANT"
         | "NOBODY_TO_COLLECT_FROM";
     }
-  | { ok: false; error: "PAYMENT_ARRIVED"; name: string }
+  | { ok: false; error: "PAYMENT_ARRIVED" | "HAS_MONEY"; name: string }
   | { ok: false; error: "SPLIT_INVALID"; issues: SplitIssue[] };
 
 /**
@@ -92,7 +92,7 @@ export function updateBill(db: Db, input: UpdateBillInput): UpdateBillResult {
 
     if (isLockedByOther(bill, input.actorId, now)) return { ok: false, error: "LOCKED_BY_OTHER" };
     const blocker = findEditBlocker(t, bill.id);
-    if (blocker) return { ok: false, error: "PAYMENT_ARRIVED", name: blocker.name };
+    if (blocker) return { ok: false, error: blocker.paid ? "HAS_MONEY" : "PAYMENT_ARRIVED", name: blocker.name };
     if (bill.revision !== input.expectedRevision) return { ok: false, error: "STALE_REVISION" };
     // A past due date is only kept, never newly chosen.
     if (input.dueDate < manilaDateKey(now) && input.dueDate !== manilaDateKey(bill.dueAt)) return { ok: false, error: "DUE_IN_PAST" };

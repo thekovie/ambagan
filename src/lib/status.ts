@@ -1,12 +1,16 @@
 import type { StatementStatus } from "@/lib/enums";
 
-export type StatusIcon = "circle-dashed" | "hourglass" | "check" | "alert-triangle" | "ban";
+/** What a pill can say. "Partly paid" is worked out from the balance for display, never stored. */
+export type ShownStatus = StatementStatus | "PARTLY_PAID";
+
+export type StatusIcon = "circle-half" | "circle-dashed" | "hourglass" | "check" | "alert-triangle" | "ban";
 
 /** Every status carries a word and an icon: colour is never the only signal. */
-export const STATUS_META: Record<StatementStatus, { label: string; icon: StatusIcon }> = {
+export const STATUS_META: Record<ShownStatus, { label: string; icon: StatusIcon }> = {
   UNPAID: { label: "Unpaid", icon: "circle-dashed" },
   UNDER_VERIFICATION: { label: "Under verification", icon: "hourglass" },
   PAID: { label: "Paid", icon: "check" },
+  PARTLY_PAID: { label: "Partly paid", icon: "circle-half" },
   OVERDUE: { label: "Overdue", icon: "alert-triangle" },
   CANCELLED: { label: "Cancelled", icon: "ban" },
 };

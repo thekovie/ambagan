@@ -1,3 +1,4 @@
+import { TriangleAlert } from "lucide-react";
 import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -10,9 +11,10 @@ import { Sticker } from "@/components/sticker";
 import { StatementAction } from "@/components/statement-action";
 import { formatLongDate } from "@/lib/dates";
 import { formatMinor } from "@/lib/money";
-import { differenceNote } from "@/lib/settlement";
+import { reversedNotice } from "@/lib/payment-entry";
+import { differenceNote, isPartlyPaid } from "@/lib/settlement";
 import { STATUS_META } from "@/lib/status";
-import { effectiveStatus, stickerProps } from "@/lib/statement-view";
+import { effectiveStatus, shownStatus, stickerProps } from "@/lib/statement-view";
 import { cn } from "@/lib/utils";
 import { requireUser } from "@/server/auth/session";
 import { buildingPenaltyFor } from "@/server/billing/penalty";
@@ -22,7 +24,7 @@ import { getStatementForUser } from "@/server/billing/statements";
 import { getDb } from "@/server/db/client";
 import { subscriptions } from "@/server/db/schema";
 import { listMethodsForStatement } from "@/server/payments/methods";
-import { settlementFor } from "@/server/payments/received";
+import { latestPaymentOf, settlementFor } from "@/server/payments/received";
 import { PageTransition } from "@/components/page-transition";
 
 export const metadata: Metadata = { title: "Statement" };
@@ -43,6 +45,7 @@ export default async function StatementPage({ params }: PageProps<"/statements/[
   const methods = payable ? listMethodsForStatement(db, statement) : [];
   const settlement = settlementFor(db, statement);
   const difference = differenceNote(settlement, statement.currency);
+  const reversed = payable ? reversedNotice(latestPaymentOf(db, statement.id)) : null;
   const building = buildingPenaltyFor(db, statement.id);
 
   const details: [string, string][] = [
@@ -60,14 +63,12 @@ export default async function StatementPage({ params }: PageProps<"/statements/[
         ] as [string, string][])
       : []),
     ["Amount", formatMinor(statement.amountMinor, statement.currency)],
-    ...(difference
-      ? ([
-          ["Received", formatMinor(settlement.receivedMinor, statement.currency)],
-          ["Difference", difference],
-        ] as [string, string][])
+    ...(difference || isPartlyPaid(statement)
+      ? ([["Received", formatMinor(settlement.receivedMinor, statement.currency)]] as [string, string][])
       : []),
+    ...(difference ? ([["Difference", difference]] as [string, string][]) : []),
     ["Outstanding balance", formatMinor(statement.outstandingMinor, statement.currency)],
-    ["Status", STATUS_META[shown].label],
+    ["Status", STATUS_META[shownStatus(statement)].label],
   ];
   // The admin's internal reason stays admin-only (it can mention other people); members just see who cancelled.
   if (statement.status === "CANCELLED") details.push(["Note", "Cancelled by admin. Nothing is owed on this statement."]);
@@ -91,6 +92,13 @@ export default async function StatementPage({ params }: PageProps<"/statements/[
         <Sticker className="max-w-2xl print:hidden" {...stickerProps(statement)}>
           <StatementAction statement={statement} omitView />
         </Sticker>
+
+        {reversed ? (
+          <p role="note" className="flex max-w-2xl items-start gap-3 rounded-2xl bg-st-butter p-4 font-semibold text-st-ink print:hidden">
+            <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 break-words">{reversed}</span>
+          </p>
+        ) : null}
 
         {building && payable ? (
           <p role="note" className="max-w-2xl rounded-2xl border border-border bg-st-butter p-4 font-semibold text-st-ink print:hidden">

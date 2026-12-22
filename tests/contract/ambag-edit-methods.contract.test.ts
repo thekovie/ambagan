@@ -632,7 +632,7 @@ describe("allowed methods (domain)", () => {
     expect(pay(stmt(ana.id).id, ana.id, { destinationMethodId: gcash.id }).ok).toBe(true);
     db.update(s.paymentMethods).set({ isActive: false }).where(eq(s.paymentMethods.id, gcash.id)).run();
     const row = db.select().from(s.payments).get()!;
-    expect(db.select().from(s.paymentMethods).where(eq(s.paymentMethods.id, row.destinationMethodId)).get()?.label).toBe("GCash");
+    expect(db.select().from(s.paymentMethods).where(eq(s.paymentMethods.id, row.destinationMethodId!)).get()?.label).toBe("GCash");
   });
 });
 

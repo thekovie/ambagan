@@ -4,6 +4,7 @@ import { cleanFreeText } from "@/lib/names";
 import { recordAudit } from "@/server/audit";
 import { CANCELLABLE, MAX_REASON_LENGTH, MIN_REASON_LENGTH, cancelStatementIn } from "@/server/billing/statements";
 import type { Db } from "@/server/db/client";
+import { hasMoney } from "@/server/payments/received";
 import { bills, statements } from "@/server/db/schema";
 import { isActiveAdmin } from "./create";
 
@@ -44,7 +45,7 @@ export function cancelBill(
 
     const rows = t.select().from(statements).where(eq(statements.billId, bill.id)).all();
     const blockedBy = rows
-      .filter((row) => row.status !== "CANCELLED" && !CANCELLABLE.includes(row.status))
+      .filter((row) => row.status !== "CANCELLED" && (!CANCELLABLE.includes(row.status) || hasMoney(t, row.id)))
       .map((row) => ({ statementId: row.id, userId: row.userId, status: row.status }));
     if (blockedBy.length > 0) return { ok: false, error: "BLOCKED", blockedBy };
 

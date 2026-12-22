@@ -34,7 +34,7 @@ Deactivating a member pauses their membership; reactivating moves `start_period`
 |---|---|
 | `UNPAID` | Issued, due date not yet passed |
 | `UNDER_VERIFICATION` | Member reported a payment; waiting for the admin (set when a payment is reported) |
-| `PAID` | Admin approved the payment |
+| `PAID` | Nothing left owed: approved or recorded payments plus any waived amount |
 | `OVERDUE` | Unpaid and the due day has ended |
 | `CANCELLED` | Admin cancelled it; balance zero, history kept |
 
@@ -42,16 +42,16 @@ The admin list's status filters follow the same rule (an unpaid statement past i
 
 ## Cancellation (`cancelStatement`)
 
-Only `UNPAID` or `OVERDUE` statements can be cancelled; a reason (3 to 200 characters) is required and stays admin-only (members just see "Cancelled by admin"); the admin UI uses a two-step confirm. The amount is kept, the balance becomes zero, `cancelled_at` / `cancel_reason` are stored, and an audit entry records who, why and the previous status. The cycle stays used, so it can never be regenerated. The status check is repeated inside the UPDATE so two admins cannot both succeed.
+Only `UNPAID` or `OVERDUE` statements with no money received can be cancelled; a reason (3 to 200 characters) is required and stays admin-only (members just see "Cancelled by admin"); the admin UI uses a two-step confirm. The amount is kept, the balance becomes zero, `cancelled_at` / `cancel_reason` are stored, and an audit entry records who, why and the previous status. The cycle stays used, so it can never be regenerated. The status check is repeated inside the UPDATE so two admins cannot both succeed.
 
 ## Late penalties (`src/server/billing/penalty.ts`)
 
 Each plan can charge a penalty for late payment: an amount for every N days late (N is the admin's choice: 1 = daily, 2 = every other day, 7 = weekly), with an optional limit per late statement. It applies to monthly plans only (ambag bills have no plan to hold a rule) and only to statements due after the penalty was switched on (`subscription.penalty_since`), never retroactively.
 
-- **Counting:** whole Manila days after the due day. `floor(days late / N) x amount`, capped. "Every 2 days" therefore charges nothing on day 1, one charge on day 2, two on day 4. Counting stops the day the member reports paying (a report that stands: waiting or approved); days a report spent waiting before the admin declined it are not counted against the member, and counting then resumes. A cancelled statement is never late.
+- **Counting:** whole Manila days after the due day. `floor(days late / N) x amount`, capped. "Every 2 days" therefore charges nothing on day 1, one charge on day 2, two on day 4. Counting stops while a report is waiting and once the statement is paid in full (at the report day, or the date of a recorded payment); after a part payment it keeps counting. Days a declined report spent waiting, and days an undone payment had the statement reading Paid, are not counted against the member. A cancelled statement is never late.
 - **Building up:** the daily job (`accruePenalties`) keeps one `penalty` row per late statement up to date. The admin sees them under "Late fees building up" on the Statements page and can waive any.
 - **Carrying:** when the member's next monthly statement on the same plan is issued, the penalties still building up are added to it (`statement.penalty_minor` is that part of `amount_minor`) and frozen (`applied_to_statement_id`), even if the old statement is still unpaid. Members see "Plan fee" and "Late fees from earlier months" separately, and the statement email names the late fees.
-- **Waiving:** before it lands, a penalty can be waived. Once on an unpaid statement the admin can remove the late fees from that statement. After a payment is waiting or approved the amount no longer changes.
+- **Waiving:** before it lands, a penalty can be waived. Once on an unpaid statement the admin can remove the late fees from that statement. Once a report is waiting or money has arrived the amount no longer changes.
 - **Limits:** the daily job re-checks every statement due after the penalty began (fine for a friend group; add an index or a "settled" flag if that ever grows large). Only the carried amount is announced by email; reminder emails do not yet mention the rule.
 
 ## Ambag: one-off split bills (`src/server/bills`, `src/lib/split`)
@@ -94,6 +94,6 @@ Limits: statement generation covers only the current Manila month, so if the app
 
 ## Known limitations
 
-- Statement amounts are whole-statement only; partial payments and allocations are not supported yet.
+- A statement can be paid in parts, but one payment can't be spread over several statements. No credits or refunds yet.
 - PDF export is deferred; use the browser's print dialog.
 - Fee and due-day changes affect only statements generated afterwards.

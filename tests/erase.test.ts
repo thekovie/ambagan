@@ -29,7 +29,7 @@ beforeEach(() => {
     .returning()
     .get();
   db.insert(s.payments)
-    .values({ statementId: statement.id, userId: ana.id, destinationMethodId: method.id, sendingApp: "Maya", amountMinor: 5000, transactionRef: "R1", transactionRefNorm: "R1", transactionDate: NOW, notes: "from my sister's phone", status: "APPROVED", submittedAt: NOW })
+    .values({ statementId: statement.id, userId: ana.id, destinationMethodId: method.id, sendingApp: "Maya", amountMinor: 5000, transactionRef: "R1", transactionRefNorm: "R1", transactionDate: NOW, notes: "from my sister's phone", payerName: "Ate Joy", status: "APPROVED", submittedAt: NOW })
     .run();
   db.insert(s.sessions).values({ sessionToken: "tok-ana", userId: ana.id, expires: new Date("2026-12-01") }).run();
   db.insert(s.verificationTokens).values({ identifier: "ana@example.com", token: "hash", expires: new Date("2026-12-01") }).run();
@@ -56,7 +56,7 @@ describe("erasePersonalData", () => {
     expect(db.select().from(s.loginCodes).all()).toEqual([]);
 
     // What they typed and what we logged about them is cleared.
-    expect(db.select().from(s.payments).get()!.notes).toBeNull();
+    expect(db.select().from(s.payments).get()).toMatchObject({ notes: null, payerName: null });
     expect(db.select().from(s.emailLogs).get()).toMatchObject({ subject: "(removed)", payload: "{}" });
     expect(db.select().from(s.emailLogs).get()!.toEmail).not.toContain("ana@example.com");
     const added = db.select().from(s.auditLogs).where(and(eq(s.auditLogs.action, "member.added"), eq(s.auditLogs.entityId, ana.id))).get()!;

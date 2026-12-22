@@ -81,6 +81,8 @@ export async function cancelBillAction(_prev: CancelBillState, formData: FormDat
     const result = cancelBill(getDb(), { billId, actorId: admin.id, reason: String(formData.get("reason") ?? "") });
     if (!result.ok) {
       if (result.error === "BLOCKED") {
+        // Anyone not merely waiting for a check has money in: that has to be undone, not verified.
+        if (result.blockedBy.some((b) => b.status !== "UNDER_VERIFICATION")) return { error: "Someone has already paid into this. Undo their payment first." };
         const n = result.blockedBy.length;
         return { error: `${n} ${n === 1 ? "person has" : "people have"} paid or reported paying. Deal with ${n === 1 ? "that payment" : "those payments"} first (Verify), then cancel.` };
       }

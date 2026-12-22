@@ -89,7 +89,7 @@ describe("collected amounts from real payments", () => {
   }
 
   const pay = (userId: string, amountMinor: number) =>
-    expect(approvePayment(db, { paymentId: report(userId, amountMinor), adminId: ids.admin, adjustmentNote: "Agreed" }).ok).toBe(true);
+    expect(approvePayment(db, { paymentId: report(userId, amountMinor), adminId: ids.admin, rest: "WAIVE", adjustmentNote: "Agreed" }).ok).toBe(true);
 
   it("adds up approved payments across less, more, exact, waiting and unpaid shares", () => {
     pay(ids.ana, 40000);

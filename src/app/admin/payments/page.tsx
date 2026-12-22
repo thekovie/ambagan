@@ -2,13 +2,17 @@ import { BadgeCheck, CircleCheck, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import { CopyField } from "@/components/copy-field";
 import { EmptyState } from "@/components/empty-state";
+import { FocusHashTarget } from "@/components/focus-hash-target";
 import { PaymentPill } from "@/components/payment-pill";
-import { formatDateTime } from "@/lib/dates";
+import { UndoPayment } from "@/components/undo-payment";
+import { formatDateTime, formatShortDate } from "@/lib/dates";
 import { formatMinor } from "@/lib/money";
 import { describeMismatch } from "@/lib/payment-mismatch";
+import { owedWithout } from "@/lib/settlement";
 import { requireAdmin } from "@/server/auth/session";
 import { statementTitle } from "@/lib/statement-view";
 import { getDb } from "@/server/db/client";
+import { paymentSummaries } from "@/server/payments/received";
 import { listPendingPayments, listReviewedPayments } from "@/server/payments/verify";
 import { ReviewActions } from "./review-actions";
 import { PageTransition } from "@/components/page-transition";
@@ -22,9 +26,11 @@ export default async function AdminPaymentsPage() {
   const db = getDb();
   const pending = listPendingPayments(db);
   const reviewed = listReviewedPayments(db, REVIEWED_LIMIT);
+  const summaries = paymentSummaries(db, reviewed.map((r) => r.statementId));
 
   return (
     <PageTransition>
+      <FocusHashTarget />
       <div className="flex flex-col gap-8">
         <header className="max-w-2xl">
           <h1 className="font-display text-display">Verify payments</h1>
@@ -50,7 +56,12 @@ export default async function AdminPaymentsPage() {
                 const name = p.memberName || p.memberEmail;
                 const mismatch = p.amountMatches ? null : describeMismatch(p.expectedMinor, p.submittedMinor, p.currency);
                 return (
-                  <li key={p.id} className="sheet overflow-hidden">
+                  <li
+                    key={p.id}
+                    id={p.id}
+                    tabIndex={-1}
+                    className="sheet scroll-mt-4 overflow-hidden target:outline-3 target:outline-offset-4 target:outline-ring"
+                  >
                     <div className="bg-st-butter px-5 py-4 text-st-ink sm:px-6">
                       <p className="font-display text-title">{name}</p>
                       <p className="text-sm">
@@ -85,22 +96,22 @@ export default async function AdminPaymentsPage() {
                       <dl className="grid max-w-2xl grid-cols-2 gap-x-6 gap-y-3 text-sm">
                         <div>
                           <dt className="font-semibold text-muted-foreground">Look in your</dt>
-                          <dd className="font-bold">{p.destinationLabel}</dd>
+                          <dd className="font-bold">{p.destinationLabel ?? "Not specified"}</dd>
                         </div>
                         <div>
                           <dt className="font-semibold text-muted-foreground">Paid from</dt>
-                          <dd className="font-bold">{p.sendingApp}</dd>
+                          <dd className="font-bold">{p.sendingApp ?? "Not specified"}</dd>
                         </div>
                         <div className="col-span-2">
                           <dt className="font-semibold text-muted-foreground">Time they gave</dt>
                           <dd className="font-bold">
-                            {formatDateTime(p.transactionDate)} <span className="font-normal text-muted-foreground">· reported {formatDateTime(p.submittedAt)}</span>
+                            {p.transactionDate ? formatDateTime(p.transactionDate) : "Not specified"} <span className="font-normal text-muted-foreground">· reported {formatDateTime(p.submittedAt)}</span>
                           </dd>
                         </div>
                         <div className="col-span-2">
                           <dt className="mb-1 font-semibold text-muted-foreground">Reference number</dt>
                           <dd>
-                            <CopyField value={p.transactionRef} label={`Reference number from ${name}`} />
+                            <CopyField value={p.transactionRef ?? "Not specified"} label={`Reference number from ${name}`} />
                           </dd>
                         </div>
                         {p.notes ? (
@@ -111,16 +122,18 @@ export default async function AdminPaymentsPage() {
                         ) : null}
                       </dl>
 
-                      {p.referenceSeenDeclined || p.previousAttempts.length > 0 ? (
+                      {p.referenceSeenDeclined || p.referenceSeenReversed || p.previousAttempts.length > 0 ? (
                         <div className="flex max-w-2xl flex-col gap-2 rounded-xl border-2 border-dashed border-input p-4 text-sm">
                           <p className="font-bold">Worth a closer look</p>
                           {p.referenceSeenDeclined ? (
                             <p>This reference number was declined on an earlier report.</p>
                           ) : null}
+                          {p.referenceSeenReversed ? (
+                            <p>This reference number was on a payment that was undone.</p>
+                          ) : null}
                           {p.previousAttempts.map((attempt) => (
                             <p key={attempt.id}>
-                              Earlier report ({formatMinor(attempt.amountMinor, p.currency)}, ref{" "}
-                              <span className="font-mono">{attempt.transactionRef}</span>) was declined
+                              Earlier report ({formatMinor(attempt.amountMinor, p.currency)}, {attempt.transactionRef ? <>ref <span className="font-mono">{attempt.transactionRef}</span></> : "reference not specified"}) was declined
                               {attempt.declineReason ? `: ${attempt.declineReason}` : "."}
                             </p>
                           ))}
@@ -130,8 +143,9 @@ export default async function AdminPaymentsPage() {
                       <ReviewActions
                         paymentId={p.id}
                         memberName={name}
-                        consequence={mismatch?.consequence}
-                        confirmLabel={mismatch?.confirmLabel}
+                        owedMinor={p.expectedMinor}
+                        reportedMinor={p.submittedMinor}
+                        currency={p.currency}
                       />
                     </div>
                   </li>
@@ -149,22 +163,64 @@ export default async function AdminPaymentsPage() {
             <p className="text-muted-foreground">Nothing decided yet.</p>
           ) : (
             <ul className="flex flex-col gap-3">
-              {reviewed.map((r) => (
-                <li key={r.id} className="sheet flex flex-col gap-1 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <p className="font-bold">
-                      {r.memberName || r.memberEmail} · {formatMinor(r.amountMinor, r.currency)} · {statementTitle(r)}
+              {reviewed.map((r) => {
+                const name = r.memberName || r.memberEmail;
+                const money = (minor: number) => formatMinor(minor, r.currency);
+                const waiver = r.amountMinor === 0;
+                const what = waiver ? `Waived ${money(r.waivedMinor)}` : money(r.amountMinor);
+                const method = r.destinationLabel ?? (r.sendingApp === "Cash" ? "Cash" : "Not specified");
+                return (
+                  <li key={r.id} className="sheet flex flex-col gap-1 p-4 break-words">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <p className="min-w-0 font-bold">
+                        {name} · {what} · {statementTitle(r)}
+                      </p>
+                      <PaymentPill status={r.status} />
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      {r.reviewedAt ? formatDateTime(r.reviewedAt) : ""}
+                      {r.reviewerName ? ` · ${r.source === "ADMIN" ? "Recorded by" : "by"} ${r.reviewerName}` : ""}
+                      {r.source === "ADMIN" && r.transactionDate ? ` · Paid ${formatShortDate(r.transactionDate)}` : ""}
+                      {waiver ? null : (
+                        <>
+                          {" "}
+                          · {method} · {r.transactionRef ? <>ref <span className="font-mono">{r.transactionRef}</span></> : "reference not specified"}
+                        </>
+                      )}
                     </p>
-                    <PaymentPill status={r.status} />
-                  </div>
-                  <p className="text-sm text-muted-foreground">
-                    {r.reviewedAt ? formatDateTime(r.reviewedAt) : ""}
-                    {r.reviewerName ? ` · by ${r.reviewerName}` : ""} · ref <span className="font-mono">{r.transactionRef}</span>
-                  </p>
-                  {r.declineReason ? <p className="text-sm">Reason: {r.declineReason}</p> : null}
-                  {r.adjustmentNote ? <p className="text-sm">Accepted with a different amount: {r.adjustmentNote}</p> : null}
-                </li>
-              ))}
+                    {r.reportedMinor !== null ? (
+                      <p className="text-sm">
+                        Reported {money(r.reportedMinor)}, corrected to {money(r.amountMinor)}
+                      </p>
+                    ) : null}
+                    {r.declineReason ? <p className="text-sm">Reason: {r.declineReason}</p> : null}
+                    {r.waivedMinor > 0 ? (
+                      <p className="text-sm">
+                        {waiver ? "Why" : `Waived ${money(r.waivedMinor)}`}: {r.adjustmentNote}
+                      </p>
+                    ) : r.adjustmentNote ? (
+                      <p className="text-sm">Accepted with a different amount: {r.adjustmentNote}</p>
+                    ) : null}
+                    {r.status === "REVERSED" ? (
+                      <p className="text-sm">
+                        Reversed{r.reversedAt ? ` ${formatDateTime(r.reversedAt)}` : ""}: {r.reversalReason}
+                      </p>
+                    ) : null}
+                    {r.status === "APPROVED" ? (
+                      <div className="flex">
+                        <UndoPayment
+                          paymentId={r.id}
+                          waiver={waiver}
+                          name={name.split(/\s+/)[0]}
+                          owedAfterMinor={owedWithout(r.statementAmountMinor, summaries.get(r.statementId)?.payments ?? [], r.id)}
+                          currency={r.currency}
+                          which={`${name}, ${what}`}
+                        />
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>

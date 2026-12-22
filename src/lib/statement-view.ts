@@ -1,6 +1,9 @@
 import type { StickerProps } from "@/components/sticker";
 import { formatDate } from "@/lib/dates";
 import type { StatementStatus } from "@/lib/enums";
+import { formatMinor } from "@/lib/money";
+import { isPartlyPaid } from "@/lib/settlement";
+import type { ShownStatus } from "@/lib/status";
 import { periodLabel } from "@/server/billing/period";
 
 /** The fields of a statement row that the display layer needs. */
@@ -11,6 +14,9 @@ export interface StatementLike {
   status: StatementStatus;
   subscriptionName: string;
   amountMinor: number;
+  /** Both needed to show a statement as partly paid. */
+  outstandingMinor?: number;
+  receivedMinor?: number;
   currency: string;
   dueAt: Date;
   cancelledAt: Date | null;
@@ -41,7 +47,7 @@ export function statementTitle(st: Pick<StatementLike, "subscriptionName" | "per
 
 export type StatementStickerProps = Pick<
   StickerProps,
-  "status" | "subscriptionName" | "periodLabel" | "amountMinor" | "currency" | "dateLabel" | "reference"
+  "status" | "paidLine" | "subscriptionName" | "periodLabel" | "amountMinor" | "currency" | "dateLabel" | "reference"
 >;
 
 /**
@@ -52,13 +58,21 @@ export function effectiveStatus(st: Pick<StatementLike, "status" | "dueAt">, now
   return st.status === "UNPAID" && st.dueAt.getTime() < now.getTime() ? "OVERDUE" : st.status;
 }
 
+/** The pill to show: overdue and under verification win over "Partly paid". */
+export function shownStatus(st: Pick<StatementLike, "status" | "dueAt" | "amountMinor" | "outstandingMinor" | "receivedMinor">, now = new Date()): ShownStatus {
+  const status = effectiveStatus(st, now);
+  return status === "UNPAID" && isPartlyPaid(st) ? "PARTLY_PAID" : status;
+}
+
 export function stickerProps(st: StatementLike, now = new Date()): StatementStickerProps {
   const status = effectiveStatus(st, now);
+  const partly = isPartlyPaid(st);
   return {
     status,
+    ...(partly ? { paidLine: `${formatMinor(st.receivedMinor!, st.currency)} of ${formatMinor(st.amountMinor, st.currency)} paid` } : {}),
     subscriptionName: st.subscriptionName,
     periodLabel: st.billId ? "Ambag" : periodLabel(st.period),
-    amountMinor: st.amountMinor,
+    amountMinor: partly ? st.outstandingMinor! : st.amountMinor,
     currency: st.currency,
     dateLabel: statementDateLabel({ ...st, status }),
     reference: st.reference,
