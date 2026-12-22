@@ -391,6 +391,7 @@
 
 /* ---- Floating dock: the only navigation. A small pill within thumb reach, never a sidebar. ---- */
 
+/* Unlayered, so its display beats a plain `print:hidden`: elements styled like this need `print:hidden!`. */
 .dock {
   position: fixed;
   z-index: 30;

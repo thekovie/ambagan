@@ -8,6 +8,7 @@ import { PaymentMethodsList } from "@/components/payment-methods-list";
 import { ShareBreakdown } from "@/components/share-breakdown";
 import { Sticker } from "@/components/sticker";
 import { toLocalInputValue } from "@/lib/dates";
+import { settlementNote } from "@/lib/settlement";
 import { stickerProps } from "@/lib/statement-view";
 import { editStatusFor } from "@/server/bills";
 import { getDb } from "@/server/db/client";
@@ -50,6 +51,7 @@ export default async function SharePage({ params, searchParams }: PageProps<"/s/
   const { sent } = await searchParams;
   const firstName = access.user.name?.trim().split(/\s+/)[0];
   const { share, status, latestPayment } = view;
+  const received = settlementNote(view.settlement, view.statement.currency);
   const edit = editStatusFor(getDb(), view.statement, now);
   const declined = latestPayment?.status === "DECLINED" && view.payable;
 
@@ -66,6 +68,7 @@ export default async function SharePage({ params, searchParams }: PageProps<"/s/
         {sent === "1" ? <ParamToast param="sent" message="Payment sent" /> : null}
 
         <Sticker {...stickerProps(view.statement, now)} />
+        {received ? <p className="font-semibold tabular-nums">{received}</p> : null}
 
         {sent === "1" && status === "UNDER_VERIFICATION" ? (
           <Notice icon={<CircleCheck />}>Sent. The admin will check that the money arrived, then this will show as paid.</Notice>

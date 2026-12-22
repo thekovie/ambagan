@@ -15,7 +15,8 @@
     "ocr:assets": "node scripts/copy-ocr-assets.mjs",
     "predev": "pnpm ocr:assets",
     "prebuild": "pnpm ocr:assets",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "ocr:bench": "playwright test -c e2e/ocr-bench/playwright.config.ts"
   },
   "dependencies": {
     "@auth/drizzle-adapter": "^1.11.3",

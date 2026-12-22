@@ -5,6 +5,7 @@ import type { StatementStatus } from "@/lib/enums";
 import { effectiveStatus } from "@/lib/statement-view";
 import type { Db } from "@/server/db/client";
 import { bills, statements, users } from "@/server/db/schema";
+import { receivedByStatement } from "@/server/payments/received";
 
 type Bill = typeof bills.$inferSelect;
 type StatementRow = typeof statements.$inferSelect;
@@ -28,7 +29,7 @@ export function listBills(db: Db): BillListRow[] {
     const own = owed.filter((st) => st.billId === bill.id);
     return {
       bill,
-      statementCount: own.length,
+      statementCount: own.filter((st) => st.status !== "CANCELLED").length,
       paidCount: own.filter((st) => st.status === "PAID").length,
       openCount: own.filter((st) => OPEN.includes(st.status)).length,
       outstandingMinor: own.reduce((sum, st) => sum + st.outstandingMinor, 0),
@@ -68,6 +69,7 @@ export interface BillDetailRow extends StatementRow {
   memberName: string;
   memberEmail: string;
   isGuest: boolean;
+  receivedMinor: number;
   /** What the person sees: an unpaid statement past its due day reads as overdue. */
   status: StatementStatus;
 }
@@ -83,17 +85,20 @@ export function getBillDetail(db: Db, billId: string, now = new Date()): BillDet
   const bill = db.select().from(bills).where(eq(bills.id, billId)).get();
   if (!bill) return null;
 
-  const rows = db
+  const found = db
     .select({ statement: statements, name: users.name, email: users.email, isGuest: users.isGuest })
     .from(statements)
     .innerJoin(users, eq(users.id, statements.userId))
     .where(eq(statements.billId, billId))
-    .all()
+    .all();
+  const received = receivedByStatement(db, found.map((row) => row.statement.id));
+  const rows = found
     .map(({ statement, name, email, isGuest }) => ({
       ...statement,
       memberName: name?.trim() || email,
       memberEmail: email,
       isGuest,
+      receivedMinor: received.get(statement.id) ?? 0,
       status: effectiveStatus(statement, now),
     }))
     .sort((a, b) => a.memberName.localeCompare(b.memberName));

@@ -8,6 +8,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { formatDate } from "@/lib/dates";
 import { STATEMENT_STATUSES } from "@/lib/enums";
 import { formatMinor } from "@/lib/money";
+import { settlementNote, settlementOf } from "@/lib/settlement";
 import { STATUS_META } from "@/lib/status";
 import { effectiveStatus } from "@/lib/statement-view";
 import { requireAdmin } from "@/server/auth/session";
@@ -134,6 +135,7 @@ export default async function AdminStatementsPage({ searchParams }: PageProps<"/
           ) : (
             <ul className="flex flex-col gap-3">
               {rows.map((row) => {
+                const received = settlementNote(settlementOf(row), row.currency);
                 const shown = effectiveStatus(row, now);
                 return (
                   <li key={row.id} className="sheet flex flex-col gap-3 p-4 sm:p-5">
@@ -156,6 +158,7 @@ export default async function AdminStatementsPage({ searchParams }: PageProps<"/
                             </span>
                           ) : null}
                         </p>
+                        {received ? <p className="text-sm text-muted-foreground">{received}</p> : null}
                         <p className="text-sm text-muted-foreground">Due {formatDate(row.dueAt)}</p>
                       </div>
                       <StatusPill status={shown} />

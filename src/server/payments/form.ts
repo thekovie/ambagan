@@ -2,9 +2,9 @@ import { z } from "zod";
 import { MAX_PAST_PAYMENT_DAYS, toLocalInputValue } from "@/lib/dates";
 import { parsePesosToMinor } from "@/lib/money";
 import { cleanFreeText } from "@/lib/names";
+import { normalizeReference } from "@/lib/reference";
 
-/** References compare equal ignoring case, spaces and punctuation: "7034 512 840193" == "7034-512-840193". */
-export const normalizeReference = (reference: string): string => reference.toUpperCase().replace(/[^A-Z0-9]/g, "");
+export { normalizeReference };
 
 const MAX_AMOUNT_MINOR = 100_000_000; // PHP 1,000,000
 const MIN_REFERENCE_LENGTH = 6;

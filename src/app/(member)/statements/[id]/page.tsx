@@ -10,6 +10,7 @@ import { Sticker } from "@/components/sticker";
 import { StatementAction } from "@/components/statement-action";
 import { formatLongDate } from "@/lib/dates";
 import { formatMinor } from "@/lib/money";
+import { differenceNote } from "@/lib/settlement";
 import { STATUS_META } from "@/lib/status";
 import { effectiveStatus, stickerProps } from "@/lib/statement-view";
 import { cn } from "@/lib/utils";
@@ -21,6 +22,7 @@ import { getStatementForUser } from "@/server/billing/statements";
 import { getDb } from "@/server/db/client";
 import { subscriptions } from "@/server/db/schema";
 import { listMethodsForStatement } from "@/server/payments/methods";
+import { settlementFor } from "@/server/payments/received";
 import { PageTransition } from "@/components/page-transition";
 
 export const metadata: Metadata = { title: "Statement" };
@@ -39,6 +41,8 @@ export default async function StatementPage({ params }: PageProps<"/statements/[
   const shown = effectiveStatus(statement);
   const payable = shown === "UNPAID" || shown === "OVERDUE";
   const methods = payable ? listMethodsForStatement(db, statement) : [];
+  const settlement = settlementFor(db, statement);
+  const difference = differenceNote(settlement, statement.currency);
   const building = buildingPenaltyFor(db, statement.id);
 
   const details: [string, string][] = [
@@ -56,6 +60,12 @@ export default async function StatementPage({ params }: PageProps<"/statements/[
         ] as [string, string][])
       : []),
     ["Amount", formatMinor(statement.amountMinor, statement.currency)],
+    ...(difference
+      ? ([
+          ["Received", formatMinor(settlement.receivedMinor, statement.currency)],
+          ["Difference", difference],
+        ] as [string, string][])
+      : []),
     ["Outstanding balance", formatMinor(statement.outstandingMinor, statement.currency)],
     ["Status", STATUS_META[shown].label],
   ];

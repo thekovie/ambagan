@@ -15,7 +15,7 @@ cpSync(path.join(root, "drizzle"), path.join(standalone, "drizzle"), { recursive
 const child = spawn(process.execPath, ["server.js"], {
   cwd: standalone,
   stdio: "inherit",
-  env: { ...process.env, PORT: "3100", HOSTNAME: "127.0.0.1" },
+  env: { ...process.env, PORT: process.env.E2E_PORT ?? "3100", HOSTNAME: "127.0.0.1" },
 });
 
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));

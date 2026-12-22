@@ -8,6 +8,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { getEnv } from "@/env";
 import { formatDate } from "@/lib/dates";
 import { formatMinor } from "@/lib/money";
+import { differenceNote, settlementNote, settlementOf, settlementTotals } from "@/lib/settlement";
 import { cn } from "@/lib/utils";
 import { requireAdmin } from "@/server/auth/session";
 import { isPlaceholderEmail } from "@/lib/guest";
@@ -37,8 +38,8 @@ export default async function AmbagDetailPage({ params, searchParams }: PageProp
   const { bill, rows, adminShareMinor } = detail;
   const appUrl = getEnv().APP_URL;
   const money = (minor: number) => formatMinor(minor, bill.currency);
-  const collectedMinor = rows.filter((r) => r.status === "PAID").reduce((sum, r) => sum + r.amountMinor, 0);
-  const owedMinor = rows.reduce((sum, r) => sum + r.outstandingMinor, 0);
+  const totals = settlementTotals(rows);
+  const difference = differenceNote(totals, bill.currency);
   const blocker = bill.cancelledAt ? null : findEditBlocker(getDb(), bill.id);
   // People taken out in an edit sort last; in a cancelled ambag every row is cancelled, so none count as removed.
   const isRemoved = (status: string) => !bill.cancelledAt && status === "CANCELLED";
@@ -93,16 +94,24 @@ export default async function AmbagDetailPage({ params, searchParams }: PageProp
           </p>
         ) : null}
 
-        <section aria-label="Where it stands" className="grid grid-cols-2 gap-3">
-          {[
-            ["Collected", money(collectedMinor), "bg-st-mint"],
-            ["Still to collect", money(owedMinor), "bg-st-butter"],
-          ].map(([label, value, tone]) => (
-            <div key={label} className={`rounded-2xl p-4 text-st-ink ${tone}`}>
-              <p className="text-sm font-semibold">{label}</p>
-              <p className="font-display text-2xl tabular-nums">{value}</p>
+        <section aria-label="Where it stands" className="flex flex-col gap-3">
+          <div className="grid grid-cols-2 gap-3">
+            {[
+              ["Collected", money(totals.receivedMinor), "bg-st-mint"],
+              ["Still to collect", money(totals.outstandingMinor), "bg-st-butter"],
+            ].map(([label, value, tone]) => (
+              <div key={label} className={`rounded-2xl p-4 text-st-ink ${tone}`}>
+                <p className="text-sm font-semibold">{label}</p>
+                <p className="font-display text-2xl tabular-nums">{value}</p>
+              </div>
+            ))}
+          </div>
+          {totals.awaitingMinor > 0 || difference ? (
+            <div className="text-sm text-muted-foreground tabular-nums">
+              {totals.awaitingMinor > 0 ? <p>{money(totals.awaitingMinor)} of this is waiting for your check.</p> : null}
+              {difference ? <p>{difference}</p> : null}
             </div>
-          ))}
+          ) : null}
         </section>
 
         <section aria-labelledby="people" className="flex flex-col gap-3">
@@ -113,6 +122,7 @@ export default async function AmbagDetailPage({ params, searchParams }: PageProp
           <ul className="flex flex-col gap-3">
             {shown.map((row) => {
               const url = `${appUrl}${shareLinkPath(row)}`;
+              const received = settlementNote(settlementOf(row), bill.currency);
               const first = row.memberName.split(/\s+/)[0];
               const message = `Hi ${first}! Your ambag for ${bill.title} is ${money(row.amountMinor)}, due ${formatDate(bill.dueAt)}. See how it was split and how to pay: ${url}`;
               if (isRemoved(row.status)) {
@@ -141,6 +151,7 @@ export default async function AmbagDetailPage({ params, searchParams }: PageProp
                       <StatusPill status={row.status} />
                     </div>
                   </div>
+                  {received ? <p className="text-sm text-muted-foreground tabular-nums">{received}</p> : null}
                   {row.status === "UNDER_VERIFICATION" ? (
                     <div className="flex flex-wrap items-center gap-3">
                       <p className="text-sm text-muted-foreground">{first} says they paid. Check your account, then approve it.</p>

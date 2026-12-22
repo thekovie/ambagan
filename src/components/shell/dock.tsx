@@ -64,7 +64,7 @@ export function Dock({ variant, pendingCount = 0 }: DockProps) {
   const moreActive = more.some((item) => isActive(pathname, item.href));
 
   return (
-    <nav aria-label={variant === "admin" ? "Admin" : "Main"} style={{ viewTransitionName: "app-dock" }} className="dock print:hidden">
+    <nav aria-label={variant === "admin" ? "Admin" : "Main"} style={{ viewTransitionName: "app-dock" }} className="dock print:hidden!">
       {primary.map((item) => (
         <DockLink key={item.href} item={item} active={isActive(pathname, item.href)} pendingCount={pendingCount} />
       ))}

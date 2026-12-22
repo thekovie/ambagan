@@ -12,10 +12,11 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMinor, parsePesosToMinor } from "@/lib/money";
-import { MAX_PAST_PAYMENT_DAYS } from "@/lib/dates";
+import { formatDateTime, MAX_PAST_PAYMENT_DAYS } from "@/lib/dates";
 import { useFocusFirstError } from "@/lib/use-focus-first-error";
-import { applyReceipt, detectedFields, type DetectedField } from "@/lib/ocr/apply";
+import { applyReceipt, clearScanned, type DetectedField, type PaymentFields } from "@/lib/ocr/apply";
 import type { ParsedReceipt } from "@/lib/ocr/parse";
+import { normalizeReference } from "@/lib/reference";
 import { guardAction } from "@/lib/stale-action";
 import { cn } from "@/lib/utils";
 import { manilaDateKey } from "@/server/billing/period";
@@ -49,7 +50,7 @@ interface PaymentFormProps {
 const POLL_LOCKED_MS = 15_000;
 const POLL_IDLE_MS = 30_000;
 
-const APPS = ["GCash", "Maya", "MariBank", "GoTyme", "BPI", "BDO", "UnionBank", "Landbank", "Other"];
+const APPS = ["GCash", "Maya", "MariBank", "GoTyme", "BPI", "BDO", "UnionBank", "Landbank", "RCBC", "Metrobank", "Other"];
 
 /** Shown under a field the receipt scan filled in, until the member edits it. */
 function FromReceipt({ show }: { show: boolean }) {
@@ -57,6 +58,20 @@ function FromReceipt({ show }: { show: boolean }) {
     <p className="flex items-center gap-2 text-sm font-semibold">
       <ScanLine className="size-4 shrink-0" aria-hidden="true" />
       Read from your receipt. Please check it.
+    </p>
+  ) : null;
+}
+
+/** What the receipt says where the form holds something else. */
+function ReceiptSays({ id, value, text, onUse }: { id: string; value?: string; text?: string; onUse: () => void }) {
+  return value ? (
+    <p className="flex flex-wrap items-center gap-2 text-sm">
+      <span id={id} className="min-w-0 break-all">
+        Receipt says {text ?? value}
+      </span>
+      <Button type="button" variant="outline" aria-describedby={id} onClick={onUse}>
+        Use this
+      </Button>
     </p>
   ) : null;
 }
@@ -94,7 +109,7 @@ export function PaymentForm({ action: submit, statementId, currency, outstanding
   const describe = (field: string) => (errors[field] ? `${id(field)}-error` : undefined);
 
   // Controlled so a receipt scan can fill the fields, and so nothing typed is lost after an error.
-  const [fields, setFields] = useState({
+  const blank: PaymentFields = {
     destination: methods[0]?.id ?? "",
     app: APPS[0],
     appOther: "",
@@ -102,17 +117,49 @@ export function PaymentForm({ action: submit, statementId, currency, outstanding
     reference: "",
     date: defaultDate,
     notes: "",
-  });
+  };
+  const [fields, setFields] = useState(blank);
   const [detected, setDetected] = useState<DetectedField[]>([]);
-  const set = (key: keyof typeof fields) => (event: { target: { value: string } }) => {
-    setFields((current) => ({ ...current, [key]: event.target.value }));
+  const [scanned, setScanned] = useState<Partial<Record<DetectedField, string>>>({});
+  // What the latest scan filled, for the scanner to announce: unlike `detected`, an edit doesn't change it.
+  const [filled, setFilled] = useState<DetectedField[]>([]);
+  const [referenceUnsure, setReferenceUnsure] = useState(false);
+  // Typed or edited by the person: a later scan offers its value instead of replacing theirs.
+  const [touched, setTouched] = useState<ReadonlySet<string>>(new Set<string>());
+  const change = (key: keyof typeof fields, value: string) => {
+    setTouched((current) => new Set(current).add(key));
+    setFields((current) => ({ ...current, [key]: value }));
     // Once the member edits a scanned value it is theirs: drop the "please check" caption.
     setDetected((current) => current.filter((field) => field !== key));
   };
-  const onDetected = (parsed: ParsedReceipt) => {
-    setFields((current) => applyReceipt(current, parsed, APPS).fields);
-    setDetected(detectedFields(parsed, APPS));
+  const set = (key: keyof typeof fields) => (event: { target: { value: string } }) => change(key, event.target.value);
+  // Applied during the next render rather than in the callback, which was created before the scan and can't see what
+  // was typed while it ran.
+  const [incoming, setIncoming] = useState<{ parsed: ParsedReceipt; row: boolean } | null>(null);
+  const [seenIncoming, setSeenIncoming] = useState(incoming);
+  if (incoming !== seenIncoming) {
+    setSeenIncoming(incoming);
+    if (incoming) {
+      const { parsed, row } = incoming;
+      const result = applyReceipt(row ? fields : clearScanned(fields, detected, touched, blank), parsed, APPS, touched);
+      // "Read this row" brings only a reference: whatever it says nothing about keeps what the scan said.
+      const read = [...result.detected, ...(Object.keys(result.offers) as DetectedField[])];
+      const keep = (current: DetectedField[]) => (row ? [...current.filter((field) => !result.detected.includes(field)), ...result.detected] : result.detected);
+      setFields(result.fields);
+      setDetected(keep);
+      setFilled(keep);
+      setScanned((current) => ({ ...(row ? current : {}), ...Object.fromEntries(read.map((field) => [field, result.offers[field]])) }));
+      if (!row || parsed.reference.value !== null) setReferenceUnsure(parsed.reference.confidence === "low");
+    }
+  }
+  const comparable = (key: DetectedField, value = "") => (key === "reference" ? normalizeReference(value) : value);
+  const offer = (key: DetectedField) => (comparable(key, scanned[key]) !== comparable(key, fields[key]) ? scanned[key] : undefined);
+  const take = (key: DetectedField) => () => {
+    change(key, scanned[key]!);
+    setDetected((current) => [...current, key]);
   };
+  // An unsure reference is offered inside the scanner; one that differs from what was typed, under its input.
+  const unsureReference = referenceUnsure && !touched.has("reference") ? offer("reference") : undefined;
 
   // While the admin edits, sending is paused. Ask now and then (sooner while paused, and only while the tab is showing):
   // when an edit starts, ends or moves the amount, fetch fresh props so the banner, Send and the amount follow.
@@ -174,7 +221,12 @@ export function PaymentForm({ action: submit, statementId, currency, outstanding
       <input type="hidden" name="statementId" value={statementId} />
       <input type="hidden" name="expectedRevision" value={revision} />
 
-      <ReceiptScanner knownApps={APPS} onDetected={onDetected} />
+      <ReceiptScanner
+        onDetected={(parsed, row) => setIncoming({ parsed, row })}
+        filled={filled}
+        offeredReference={unsureReference ?? null}
+        onUseReference={take("reference")}
+      />
 
       {methods.length === 1 ? (
         // Only one place to pay: nothing to choose, so nothing to ask.
@@ -225,6 +277,7 @@ export function PaymentForm({ action: submit, statementId, currency, outstanding
             aria-describedby={describe("transactionRef")}
           />
           <FromReceipt show={detected.includes("reference")} />
+          <ReceiptSays id={id("reference-says")} value={unsureReference ? undefined : offer("reference")} onUse={take("reference")} />
           <FieldError id={`${id("transactionRef")}-error`} message={errors.transactionRef} />
         </div>
 
@@ -245,6 +298,7 @@ export function PaymentForm({ action: submit, statementId, currency, outstanding
             ))}
           </NativeSelect>
           <FromReceipt show={detected.includes("app")} />
+          <ReceiptSays id={id("app-says")} value={offer("app")} onUse={take("app")} />
           <FieldError id={`${id("sendingApp")}-error`} message={errors.sendingApp} />
         </div>
 
@@ -285,6 +339,12 @@ export function PaymentForm({ action: submit, statementId, currency, outstanding
             </p>
           ) : null}
           <FromReceipt show={detected.includes("amount")} />
+          <ReceiptSays
+            id={id("amount-says")}
+            value={offer("amount")}
+            text={offer("amount") ? formatMinor(parsePesosToMinor(offer("amount")!)!, currency) : undefined}
+            onUse={take("amount")}
+          />
           <FieldError id={`${id("amountPesos")}-error`} message={errors.amountPesos} />
         </div>
 
@@ -294,16 +354,19 @@ export function PaymentForm({ action: submit, statementId, currency, outstanding
             id={id("date")}
             name="transactionDate"
             value={fields.date}
-            onChange={(value) => {
-              setFields((current) => ({ ...current, date: value }));
-              setDetected((current) => current.filter((field) => field !== "date"));
-            }}
+            onChange={(value) => change("date", value)}
             min={minDate}
             max={today}
             aria-invalid={bad("transactionDate")}
             aria-describedby={describe("transactionDate")}
           />
           <FromReceipt show={detected.includes("date")} />
+          <ReceiptSays
+            id={id("date-says")}
+            value={offer("date")}
+            text={offer("date") ? formatDateTime(new Date(`${offer("date")}:00+08:00`)) : undefined}
+            onUse={take("date")}
+          />
           <FieldError id={`${id("transactionDate")}-error`} message={errors.transactionDate} />
         </div>
 

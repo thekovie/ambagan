@@ -1,9 +1,12 @@
 "use client";
 
-import { ScanLine } from "lucide-react";
+import { ScanLine, TriangleAlert } from "lucide-react";
+import { useRef, useState } from "react";
+import { FixReference } from "@/components/fix-reference";
 import { Button } from "@/components/ui/button";
-import { detectedFields, type DetectedField } from "@/lib/ocr/apply";
-import { parseReceipt, type ParsedReceipt } from "@/lib/ocr/parse";
+import type { DetectedField } from "@/lib/ocr/apply";
+import { TRANSFER_NOT_DONE, type Field, type ParsedReceipt } from "@/lib/ocr/parse";
+import { REFERENCE_NOT_READ, scanReceipt, type ReceiptScan } from "@/lib/ocr/scan-receipt";
 import { useImageOcr } from "@/lib/ocr/use-image-ocr";
 
 const FIELD_NAMES: Record<DetectedField, string> = {
@@ -14,24 +17,36 @@ const FIELD_NAMES: Record<DetectedField, string> = {
 };
 
 interface ReceiptScannerProps {
-  /** Apps the form can pick from (a recognised sending app must be one of them). */
-  knownApps: string[];
-  /** Receives the parsed receipt; the form decides what to fill. Raw OCR text never leaves this component. */
-  onDetected: (parsed: ParsedReceipt) => void;
+  /** Receives the parsed receipt, or one holding only the reference from a hand-picked row. Raw OCR text never gets here. */
+  onDetected: (parsed: ParsedReceipt, row: boolean) => void;
+  /** The fields the form filled from the latest receipt. */
+  filled: DetectedField[];
+  /** A reference read but not filled, offered here until the person takes it. */
+  offeredReference: string | null;
+  onUseReference: () => void;
 }
 
 /**
  * Optional helper: reads a receipt screenshot entirely in the browser and pre-fills the form for the
  * member to check. The image is never uploaded or stored, and the raw text is discarded right after parsing.
  */
-export function ReceiptScanner({ knownApps, onDetected }: ReceiptScannerProps) {
-  const { phase, scan, inputRef, cancel } = useImageOcr<ParsedReceipt>({
-    parse: parseReceipt,
-    onResult: onDetected,
+export function ReceiptScanner({ onDetected, filled, offeredReference, onUseReference }: ReceiptScannerProps) {
+  const [file, setFile] = useState<File | null>(null);
+  const chooseRef = useRef<HTMLButtonElement>(null);
+  const { phase, scan, inputRef, cancel } = useImageOcr<ReceiptScan>({
+    read: scanReceipt,
+    onResult: (result) => onDetected(result, false),
     failureMessage: "We couldn't read that receipt. You can fill in the details by hand below.",
   });
-  const filled = phase.kind === "done" ? detectedFields(phase.result, knownApps) : [];
-  const warnings = phase.kind === "done" ? phase.result.warnings : [];
+  const done = phase.kind === "done" ? phase.result : null;
+  const warnings = (done?.warnings ?? []).filter((w) => w !== TRANSFER_NOT_DONE && !(filled.includes("reference") && w === REFERENCE_NOT_READ));
+  const found = done !== null && (done.reference.value !== null || [done.amountMinor, done.transactionDate].some((f) => f.confidence === "high" || f.confidence === "medium"));
+  // "Read this row" only brings a reference; the rest of the scan stays as it was.
+  const onRow = (reference: Field<string>) => {
+    if (!done || !reference.value) return;
+    const none = { value: null, confidence: "none" as const };
+    onDetected({ ...done, reference, amountMinor: none, transactionDate: none, sendingApp: null }, true);
+  };
 
   const working = phase.kind === "working";
 
@@ -54,16 +69,25 @@ export function ReceiptScanner({ knownApps, onDetected }: ReceiptScannerProps) {
         className="hidden"
         onChange={(event) => {
           const file = event.target.files?.[0];
-          if (file) void scan(file);
+          if (!file) return;
+          setFile(file);
+          void scan(file);
         }}
       />
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" variant="outline" disabled={working} onClick={() => inputRef.current?.click()}>
+        <Button ref={chooseRef} type="button" variant="outline" disabled={working} focusableWhenDisabled className="data-disabled:pointer-events-none data-disabled:opacity-50" onClick={() => inputRef.current?.click()}>
           <ScanLine data-icon="inline-start" /> {phase.kind === "done" ? "Scan another" : "Choose screenshot"}
         </Button>
         {working ? (
-          <Button type="button" variant="ghost" onClick={cancel}>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              chooseRef.current?.focus({ preventScroll: true });
+              cancel();
+            }}
+          >
             Cancel
           </Button>
         ) : null}
@@ -83,13 +107,24 @@ export function ReceiptScanner({ knownApps, onDetected }: ReceiptScannerProps) {
 
       {/* Always mounted so the result is announced when it appears. */}
       <div role="status" aria-live="polite" className="text-sm empty:hidden">
-        {phase.kind === "done" ? (
+        {done ? (
           <>
+            {done.warnings.includes(TRANSFER_NOT_DONE) ? (
+              <p className="mb-2 flex items-start gap-2 font-semibold">
+                <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                {TRANSFER_NOT_DONE}
+              </p>
+            ) : null}
             <p className="font-semibold">
               {filled.length > 0
                 ? `Filled in: ${filled.map((f) => FIELD_NAMES[f]).join(", ")}. Please check each one against your receipt.`
-                : "We couldn't read any details from that image. Please fill them in below."}
+                : found
+                  ? "We didn't change your form. See what we read below."
+                  : "We couldn't read any details from that image. Please fill them in below."}
             </p>
+            {filled.includes("reference") && done.reference.confidence === "medium" ? (
+              <p className="mt-1 font-semibold">We&apos;re not certain of the reference number: compare it digit by digit.</p>
+            ) : null}
             {warnings.length > 0 ? (
               <ul className="mt-1 list-disc pl-5 text-muted-foreground">
                 {warnings.map((w) => (
@@ -100,6 +135,19 @@ export function ReceiptScanner({ knownApps, onDetected }: ReceiptScannerProps) {
           </>
         ) : null}
       </div>
+      {done && offeredReference ? (
+        <div className="flex flex-col items-start gap-2">
+          <p id="offered-reference" className="text-sm font-semibold">
+            Is this the reference?
+          </p>
+          <Button type="button" variant="outline" aria-describedby="offered-reference" className="h-auto min-h-11 max-w-full whitespace-normal break-all" onClick={onUseReference}>
+            {offeredReference}
+          </Button>
+        </div>
+      ) : null}
+      {done && file && done.reference.confidence !== "high" ? (
+        <FixReference file={file} provider={done.provider} row={done.row} defaultOpen={done.reference.value === null && done.provider !== "UNKNOWN"} onReference={onRow} />
+      ) : null}
       {phase.kind === "error" ? (
         <p role="alert" className="text-sm font-semibold text-destructive">
           {phase.message}
