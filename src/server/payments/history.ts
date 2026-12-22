@@ -1,5 +1,5 @@
 import { desc, eq } from "drizzle-orm";
-import type { PaymentStatus } from "@/lib/enums";
+import type { PaymentSource, PaymentStatus } from "@/lib/enums";
 import type { Db } from "@/server/db/client";
 import { paymentMethods, payments, statements } from "@/server/db/schema";
 
@@ -8,9 +8,14 @@ export interface PaymentHistoryRow {
   status: PaymentStatus;
   amountMinor: number;
   currency: string;
-  transactionRef: string;
-  sendingApp: string;
-  destinationLabel: string;
+  transactionRef: string | null;
+  transactionDate: Date | null;
+  sendingApp: string | null;
+  destinationLabel: string | null;
+  source: PaymentSource;
+  waivedMinor: number;
+  reversedAt: Date | null;
+  reversalReason: string | null;
   submittedAt: Date;
   reviewedAt: Date | null;
   declineReason: string | null;
@@ -23,7 +28,10 @@ export interface PaymentHistoryRow {
   billId: string | null;
 }
 
-/** A member's own payment reports, newest first. Declined ones are kept: nothing is ever overwritten. */
+/**
+ * A member's own payments and reports, newest first. Declined and reversed ones are kept: nothing is ever overwritten.
+ * Never select the payer's name or admin notes here.
+ */
 export function listPaymentsForUser(db: Db, userId: string): PaymentHistoryRow[] {
   return db
     .select({
@@ -32,11 +40,16 @@ export function listPaymentsForUser(db: Db, userId: string): PaymentHistoryRow[]
       amountMinor: payments.amountMinor,
       currency: statements.currency,
       transactionRef: payments.transactionRef,
+      transactionDate: payments.transactionDate,
       sendingApp: payments.sendingApp,
       destinationLabel: paymentMethods.label,
       submittedAt: payments.submittedAt,
       reviewedAt: payments.reviewedAt,
       declineReason: payments.declineReason,
+      source: payments.source,
+      waivedMinor: payments.waivedMinor,
+      reversedAt: payments.reversedAt,
+      reversalReason: payments.reversalReason,
       statementId: statements.id,
       statementReference: statements.reference,
       period: statements.period,
@@ -45,7 +58,7 @@ export function listPaymentsForUser(db: Db, userId: string): PaymentHistoryRow[]
     })
     .from(payments)
     .innerJoin(statements, eq(statements.id, payments.statementId))
-    .innerJoin(paymentMethods, eq(paymentMethods.id, payments.destinationMethodId))
+    .leftJoin(paymentMethods, eq(paymentMethods.id, payments.destinationMethodId))
     .where(eq(payments.userId, userId))
     .orderBy(desc(payments.submittedAt))
     .all();

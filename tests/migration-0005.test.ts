@@ -26,7 +26,7 @@ describe("migration 0005 (login_code)", () => {
     const before = ["user", "statement", "payment"].map((t) => all(`select * from "${t}"`));
     expect(all("select name from sqlite_master where name = 'login_code'")).toEqual([]);
 
-    migrateDb(db);
+    migrateDb(db, foldersUpTo(6)); // later migrations change payment columns: see migration-0007.test.ts
 
     expect(["user", "statement", "payment"].map((t) => all(`select * from "${t}"`))).toEqual(before);
     expect(all("select name from sqlite_master where name in ('login_code', 'login_code_email_created_idx') order by name")).toEqual([

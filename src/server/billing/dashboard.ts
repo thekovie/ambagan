@@ -1,4 +1,5 @@
 import { eq, and } from "drizzle-orm";
+import { formatMinor } from "@/lib/money";
 import { effectiveStatus } from "@/lib/statement-view";
 import type { Db } from "@/server/db/client";
 import { memberships, payments, statements, subscriptions, users } from "@/server/db/schema";
@@ -15,7 +16,14 @@ export interface UpcomingStatement {
   currency: string;
 }
 
-export type ActivityKind = "statement_issued" | "payment_submitted" | "payment_approved" | "payment_declined";
+export type ActivityKind =
+  | "statement_issued"
+  | "payment_submitted"
+  | "payment_approved"
+  | "payment_declined"
+  | "payment_recorded"
+  | "payment_waived"
+  | "payment_reversed";
 
 export interface ActivityItem {
   at: Date;
@@ -26,11 +34,11 @@ export interface ActivityItem {
 
 export interface MemberDashboard {
   /** The statement to act on (or, when all is settled, the latest one). */
-  primary: Statement | null;
+  primary: (Statement & { receivedMinor: number }) | null;
   /** Other statements still outstanding, oldest first. */
-  attention: Statement[];
+  attention: (Statement & { receivedMinor: number })[];
   /** A few earlier statements for history, newest first. */
-  recent: Statement[];
+  recent: (Statement & { receivedMinor: number })[];
   /** What still needs paying in all (not what is already reported and waiting for the admin), or null when nothing does. */
   owing: { count: number; totalMinor: number; currency: string } | null;
   upcoming: UpcomingStatement[];
@@ -81,25 +89,25 @@ function activityFor(db: Db, userId: string, all: Statement[], limit: number): A
   }));
 
   const rows = db
-    .select({ payment: payments, period: statements.period, billId: statements.billId, title: statements.subscriptionName })
+    .select({ payment: payments, period: statements.period, billId: statements.billId, title: statements.subscriptionName, currency: statements.currency })
     .from(payments)
     .innerJoin(statements, eq(statements.id, payments.statementId))
     .where(eq(payments.userId, userId))
     .all();
-  for (const { payment, period, billId, title } of rows) {
+  for (const { payment, period, billId, title, currency } of rows) {
     const month = billId ? title : periodLabel(period);
-    items.push({
-      at: payment.submittedAt,
-      kind: "payment_submitted",
-      label: `You reported a payment for ${month}`,
-      statementId: payment.statementId,
-    });
-    if (payment.reviewedAt && payment.status === "APPROVED") {
-      items.push({ at: payment.reviewedAt, kind: "payment_approved", label: `Payment approved for ${month}`, statementId: payment.statementId });
+    const add = (at: Date | null, kind: ActivityKind, label: string) => {
+      if (at) items.push({ at, kind, label: `${label} for ${month}`, statementId: payment.statementId });
+    };
+    if (payment.source === "ADMIN") {
+      if (payment.amountMinor === 0) add(payment.submittedAt, "payment_waived", `${formatMinor(payment.waivedMinor, currency)} waived`);
+      else add(payment.submittedAt, "payment_recorded", "Payment recorded by the admin");
+    } else {
+      add(payment.submittedAt, "payment_submitted", "You reported a payment");
+      if (payment.status === "APPROVED" || payment.status === "REVERSED") add(payment.reviewedAt, "payment_approved", "Payment approved");
+      if (payment.status === "DECLINED") add(payment.reviewedAt, "payment_declined", "Payment declined");
     }
-    if (payment.reviewedAt && payment.status === "DECLINED") {
-      items.push({ at: payment.reviewedAt, kind: "payment_declined", label: `Payment declined for ${month}`, statementId: payment.statementId });
-    }
+    if (payment.status === "REVERSED") add(payment.reversedAt, "payment_reversed", "Payment reversed");
   }
   return items.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, limit);
 }

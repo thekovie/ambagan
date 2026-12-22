@@ -47,6 +47,7 @@ export async function updateBillAction(_prev: CreateBillState, formData: FormDat
     });
     if (!result.ok) {
       if (result.error === "SPLIT_INVALID") return { error: result.issues[0]?.message ?? "Check the split.", issues: result.issues };
+      if (result.error === "HAS_MONEY") return { error: "Someone has already paid into this. Undo their payment first." };
       if (result.error === "PAYMENT_ARRIVED") return { error: `${result.name} just reported a payment, so this can't be changed now.` };
       return { error: UPDATE_ERRORS[result.error] };
     }
@@ -67,6 +68,7 @@ export async function claimEditLockAction(billId: string): Promise<LockState> {
   try {
     const result = claimEditLock(getDb(), { billId, actorId: admin.id });
     if (result.ok) return result;
+    if (result.error === "HAS_MONEY") return { ok: false, message: "Someone has already paid into this. Undo their payment first." };
     if (result.error === "PAYMENT_ARRIVED") return { ok: false, message: `${result.name} reported a payment, so this can't be edited.` };
     if (result.error === "LOCKED_BY_OTHER") return { ok: false, message: `${result.name} is editing this ambag right now.` };
     return { ok: false, message: result.error === "BILL_CANCELLED" ? BILL_FIELD_ERRORS.BILL_CANCELLED : "You can't edit this ambag." };

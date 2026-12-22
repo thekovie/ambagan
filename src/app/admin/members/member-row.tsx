@@ -171,8 +171,8 @@ export function MemberRow({ member, promote, plans }: MemberRowProps) {
             <form action={eraseAction} className="mt-3 flex max-w-md flex-col gap-3 rounded-xl bg-secondary p-4">
               <input type="hidden" name="userId" value={member.id} />
               <p className="text-sm">
-                For when {display} asks for their data to be deleted. Their name and email are removed, along with their sign-in links and any
-                notes they typed. Their statements and payments stay in your records, shown as &ldquo;Former member&rdquo;. This can&apos;t be
+                For when {display} asks for their data to be deleted. Their name and email are removed, along with their sign-in links, the notes
+                on their payments and the name of anyone recorded as paying for them. Their statements and payments stay in your records, shown as &ldquo;Former member&rdquo;. This can&apos;t be
                 undone, and backups still hold the old details until they roll off.
               </p>
               <div>

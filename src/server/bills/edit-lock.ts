@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { CANCELLABLE } from "@/server/billing/statements";
 import type { Statement } from "@/server/billing/statements";
 import type { Db } from "@/server/db/client";
+import { hasMoney } from "@/server/payments/received";
 import { bills, statements, users } from "@/server/db/schema";
 import { isActiveAdmin } from "./create";
 
@@ -15,17 +16,23 @@ const nameOf = (db: Db, userId: string | null): string => {
   return user?.name?.trim() || user?.email || "The admin";
 };
 
-/** The first person whose share can no longer be changed (they reported or paid), or null when the ambag is still editable. */
-export function findEditBlocker(db: Db, billId: string): { name: string } | null {
+/**
+ * The first person whose share can no longer be changed (they reported or paid), or null when the ambag is still editable.
+ * `paid` means money is recorded, so undoing it unlocks the ambag; otherwise a report is waiting.
+ */
+export function findEditBlocker(db: Db, billId: string): { name: string; paid?: true } | null {
   const rows = db.select().from(statements).where(eq(statements.billId, billId)).all();
-  const blocker = rows.find((row) => row.status !== "CANCELLED" && !CANCELLABLE.includes(row.status));
+  const active = rows.filter((row) => row.status !== "CANCELLED");
+  const paid = active.find((row) => hasMoney(db, row.id));
+  if (paid) return { name: nameOf(db, paid.userId), paid: true };
+  const blocker = active.find((row) => !CANCELLABLE.includes(row.status));
   return blocker ? { name: nameOf(db, blocker.userId) } : null;
 }
 
 export type ClaimResult =
   | { ok: true; revision: number }
   | { ok: false; error: "FORBIDDEN" | "NOT_FOUND" | "BILL_CANCELLED" }
-  | { ok: false; error: "PAYMENT_ARRIVED" | "LOCKED_BY_OTHER"; name: string };
+  | { ok: false; error: "PAYMENT_ARRIVED" | "HAS_MONEY" | "LOCKED_BY_OTHER"; name: string };
 
 /**
  * Takes (or renews) the edit lock on an ambag for this admin, as long as nobody has reported a payment and no other
@@ -41,7 +48,7 @@ export function claimEditLock(db: Db, input: { billId: string; actorId: string; 
     if (!bill) return { ok: false, error: "NOT_FOUND" };
     if (bill.cancelledAt) return { ok: false, error: "BILL_CANCELLED" };
     const blocker = findEditBlocker(t, bill.id);
-    if (blocker) return { ok: false, error: "PAYMENT_ARRIVED", name: blocker.name };
+    if (blocker) return { ok: false, error: blocker.paid ? "HAS_MONEY" : "PAYMENT_ARRIVED", name: blocker.name };
     if (isLockedByOther(bill, input.actorId, now)) return { ok: false, error: "LOCKED_BY_OTHER", name: nameOf(t, bill.editingBy) };
 
     t.update(bills).set({ editingBy: input.actorId, editingUntil: new Date(now.getTime() + EDIT_LOCK_MS) }).where(eq(bills.id, bill.id)).run();

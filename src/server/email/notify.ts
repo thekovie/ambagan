@@ -62,6 +62,15 @@ function statementPayload(statement: Statement, amountMinor: number) {
   };
 }
 
+/** `statementPayload` for what is still owed: a partly paid statement also names the full amount. */
+function owedPayload(statement: Statement) {
+  const partly = statement.outstandingMinor < statement.amountMinor;
+  return {
+    ...statementPayload(statement, statement.outstandingMinor),
+    ...(partly ? { total: formatMinor(statement.amountMinor, statement.currency) } : {}),
+  };
+}
+
 /**
  * Guests have no account to sign in to, so their emails link to their private page instead of the signed-in ones.
  * The queued message only says so (`shareLink`); the link itself is a credential and is made when the email is sent
@@ -117,7 +126,7 @@ export function notifyPaymentSubmitted(
         ...statementPayload(statement, payment.amountMinor),
         memberName: member?.name || member?.email || "A member",
         destination: destinationLabel,
-        transactionRef: payment.transactionRef,
+        transactionRef: payment.transactionRef ?? "",
         path: "/admin/payments",
       }),
       `ADMIN_VERIFY_REQUEST:${payment.id}:${admin.id}`,
@@ -127,21 +136,40 @@ export function notifyPaymentSubmitted(
   }
 }
 
-/** An admin decided a payment: tell the member (unless they have been deactivated). */
+/** An admin approved, declined, recorded or reversed a payment: tell the member (unless they have been deactivated). */
 export function notifyPaymentDecided(
   db: Db,
-  args: { type: "PAYMENT_APPROVED" | "PAYMENT_DECLINED"; payment: Payment; statement: Statement; reason?: string; now: Date },
+  args: {
+    type: "PAYMENT_APPROVED" | "PAYMENT_DECLINED" | "PAYMENT_REVERSED";
+    payment: Payment;
+    /** As it stands after the decision: its balance says whether anything is still due. */
+    statement: Statement;
+    reason?: string;
+    now: Date;
+  },
 ): void {
   const { type, payment, statement, reason, now } = args;
   const member = activeUser(db, payment.userId);
   if (!member) return;
+  const undoneWaiver = type === "PAYMENT_REVERSED" && payment.amountMinor === 0;
+  if (undoneWaiver && statement.outstandingMinor === 0) return;
+  const money = (minor: number) => formatMinor(minor, statement.currency);
+  const balance = () => {
+    if (type === "PAYMENT_DECLINED") return {};
+    if (type === "PAYMENT_APPROVED" && payment.waivedMinor > 0) return { waived: money(payment.waivedMinor) };
+    return {
+      ...(undoneWaiver ? { waived: money(payment.waivedMinor) } : {}),
+      ...(statement.outstandingMinor > 0 ? { stillDue: money(statement.outstandingMinor) } : {}),
+    };
+  };
   queueFor(
     db,
     type,
     member,
     () => ({
-      ...statementPayload(statement, payment.amountMinor),
+      ...statementPayload(statement, undoneWaiver ? payment.waivedMinor : payment.amountMinor),
       ...linkFor(statement, member, `${STATEMENTS_PATH}/${statement.id}`),
+      ...balance(),
       ...(reason ? { reason } : {}),
     }),
     `${type}:${payment.id}`,
@@ -182,7 +210,7 @@ export function notifyStatementEvent(
     db,
     type,
     member,
-    () => ({ ...statementPayload(statement, statement.outstandingMinor), ...linkFor(statement, member, `${STATEMENTS_PATH}/${statement.id}`) }),
+    () => ({ ...owedPayload(statement), ...linkFor(statement, member, `${STATEMENTS_PATH}/${statement.id}`) }),
     dedupeKey,
     statement.id,
     now,
@@ -214,6 +242,7 @@ export function notifyDuplicateAttempt(
         ...statementPayload(statement, existing.amountMinor),
         memberName,
         otherMemberName,
+        ...(existing.source === "ADMIN" ? { recordedByAdmin: "1" } : {}),
         transactionRef,
         path: "/admin/payments",
       }),

@@ -114,7 +114,7 @@ describe("approvePayment", () => {
   it("accepts a different amount with a recorded adjustment, settling the statement and keeping the note", () => {
     const st = addStatement(ana.id);
     const p = report(ana.id, st.id, { amountPesos: "50" });
-    const res = approvePayment(db, { paymentId: p.id, adminId: admin.id, adjustmentNote: "Agreed to waive the rest", now: NOW });
+    const res = approvePayment(db, { paymentId: p.id, adminId: admin.id, rest: "WAIVE", adjustmentNote: "Agreed to waive the rest", now: NOW });
     expect(res).toMatchObject({ ok: true, changed: true });
     expect(paymentOf(p.id)).toMatchObject({ status: "APPROVED", adjustmentNote: "Agreed to waive the rest", amountMinor: 5000 });
     expect(statementOf(st.id)).toMatchObject({ status: "PAID", outstandingMinor: 0 });
@@ -140,8 +140,8 @@ describe("approvePayment", () => {
   it("enforces the adjustment note's length on the server (HTML attributes are only hints)", () => {
     const st = addStatement(ana.id);
     const p = report(ana.id, st.id, { amountPesos: "50" });
-    expect(approvePayment(db, { paymentId: p.id, adminId: admin.id, adjustmentNote: "ok", now: NOW })).toEqual({ ok: false, error: "ADJUSTMENT_TOO_SHORT" });
-    expect(approvePayment(db, { paymentId: p.id, adminId: admin.id, adjustmentNote: "x".repeat(201), now: NOW })).toEqual({ ok: false, error: "ADJUSTMENT_TOO_LONG" });
+    expect(approvePayment(db, { paymentId: p.id, adminId: admin.id, rest: "WAIVE", adjustmentNote: "ok", now: NOW })).toEqual({ ok: false, error: "ADJUSTMENT_TOO_SHORT" });
+    expect(approvePayment(db, { paymentId: p.id, adminId: admin.id, rest: "WAIVE", adjustmentNote: "x".repeat(201), now: NOW })).toEqual({ ok: false, error: "ADJUSTMENT_TOO_LONG" });
     expect(paymentOf(p.id).status).toBe("PENDING");
   });
 

@@ -6,7 +6,7 @@ import { normalizeReference } from "@/lib/reference";
 
 export { normalizeReference };
 
-const MAX_AMOUNT_MINOR = 100_000_000; // PHP 1,000,000
+export const MAX_AMOUNT_MINOR = 100_000_000; // PHP 1,000,000
 const MIN_REFERENCE_LENGTH = 6;
 const MAX_FUTURE_MS = 24 * 60 * 60 * 1000; // clock skew between phone and server
 

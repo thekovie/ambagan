@@ -34,8 +34,8 @@ Server areas: `auth` (sessions, invitations, roles, rate limiting), `billing` (p
 - **Time is Asia/Manila (UTC+8, no daylight saving).** Billing periods are `"YYYY-MM"` strings; due dates are the last millisecond of the due day; "today" is always the Manila calendar day.
 - **Statements are snapshots.** Plan name, amount and currency are copied onto the statement when it is issued; later fee changes never touch it.
 - **Authorization is checked on the server at every layer** and never trusted from the client: `proxy.ts` only redirects visitors with no session cookie (a UX shortcut); layouts and pages call `requireUser()` / `requireAdmin()`; every server action repeats it; ownership is part of the query (someone else's statement is simply "not found"); the approval domain function re-checks that the actor is an active admin.
-- **Invariants live in the database where possible:** one pending payment per statement, a reference used once among non-declined payments, one statement per member, plan and month (partial unique indexes), so races and double-clicks can't break them.
-- **Every state change that matters is one transaction** (better-sqlite3; the money-critical ones, submission, approval, decline, generation and the job runner, use `immediate` mode): validate, change, write the audit entry, and queue the notification email together.
+- **Invariants live in the database where possible:** one pending payment per statement, a reference used once among payments neither declined nor reversed, one statement per member, plan and month (partial unique indexes), so races and double-clicks can't break them.
+- **Every state change that matters is one transaction** (better-sqlite3; the money-critical ones, submission, approval, recording, waiving, undo, decline, generation and the job runner, use `immediate` mode): validate, change, write the audit entry, and queue the notification email together.
 
 ## The payment journey
 
@@ -47,11 +47,11 @@ Server areas: `auth` (sessions, invitations, roles, rate limiting), `billing` (p
    │                              audit, queue emails (member + admins)        (one transaction)
    │                                                                  ◄── sees it in /admin/payments
    │                              approvePayment / declinePayment ◄──── checks the receiving account
-   │                              APPROVED + statement PAID + balance 0 + audit + email   (one transaction)
+   │                              APPROVED + balance recomputed (PAID at 0) + audit + email (one transaction)
    │                              or DECLINED + reason, statement → UNPAID/OVERDUE, member can report again
 ```
 
-Submitting never marks anything paid; only an admin's approval does. No receipt image and no raw OCR text is ever sent to the server, logged or stored: the browser reads the image, and only the fields the member confirmed are submitted.
+Submitting never marks anything paid; only an admin's approval, or an admin recording a payment or waiver (`recordPayment`, `waiveRest`, undone by `reversePayment`), does. No receipt image and no raw OCR text is ever sent to the server, logged or stored: the browser reads the image, and only the fields the member confirmed are submitted.
 
 ## Background work
 

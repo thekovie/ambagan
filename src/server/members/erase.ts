@@ -39,7 +39,7 @@ export function erasePersonalData(db: Db, input: { userId: string; actorId: stri
     t.delete(invitations).where(eq(invitations.userId, person.id)).run();
     t.delete(accounts).where(eq(accounts.userId, person.id)).run();
     // Free text they typed, and the messages we logged to their address (including what was in them).
-    t.update(payments).set({ notes: null }).where(eq(payments.userId, person.id)).run();
+    t.update(payments).set({ notes: null, payerName: null }).where(eq(payments.userId, person.id)).run();
     t.update(emailLogs).set({ toEmail: placeholder, subject: "(removed)", payload: "{}", lastError: null }).where(eq(emailLogs.userId, person.id)).run();
     // The audit trail keeps what was done and when, but not the details about them (the address at the time they were added).
     t.update(auditLogs).set({ metadata: "{}" }).where(and(eq(auditLogs.entityType, "user"), eq(auditLogs.entityId, person.id))).run();

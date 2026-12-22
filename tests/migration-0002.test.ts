@@ -123,7 +123,8 @@ describe("migration 0002 (ambag bills)", () => {
 
   it("is additive only: no later migration rebuilds a table (that is unsafe with live payments and foreign keys)", () => {
     const journal = JSON.parse(fs.readFileSync(path.join(REAL, JOURNAL), "utf8")) as { entries: { tag: string }[] };
-    for (const { tag } of journal.entries.slice(2)) {
+    // 0007 is the one deliberate rebuild (SQLite can't drop NOT NULL otherwise); migration-0007.test.ts checks its rows.
+    for (const { tag } of journal.entries.slice(2).filter((entry) => !entry.tag.startsWith("0007_"))) {
       const sql = fs.readFileSync(path.join(REAL, `${tag}.sql`), "utf8");
       expect(sql, tag).not.toMatch(/__new_|PRAGMA|DROP TABLE/i);
     }

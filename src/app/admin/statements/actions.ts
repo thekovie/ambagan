@@ -67,6 +67,7 @@ const CANCEL_ERRORS = {
   REASON_REQUIRED: "Add a short reason so there's a record of why.",
   REASON_TOO_LONG: "Keep the reason under 200 characters.",
   NOT_CANCELLABLE: "Only unpaid or overdue statements can be cancelled. Resolve any payment first.",
+  HAS_MONEY: "Someone has already paid into this. Undo their payment first.",
 } as const;
 
 export async function cancelStatementAction(_prev: CancelState, formData: FormData): Promise<CancelState> {
@@ -105,6 +106,7 @@ export async function removeLateFeeAction(_prev: PenaltyState, formData: FormDat
       NOT_FOUND: "That statement no longer exists.",
       NO_LATE_FEE: "There are no late fees on that statement.",
       NOT_EDITABLE: "A payment has already been reported for this statement, so its amount can't change. Resolve the payment first.",
+      HAS_MONEY: "Someone has already paid into this. Undo their payment first.",
     } as const;
     return { error: errors[result.error] };
   }

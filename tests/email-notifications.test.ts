@@ -1,3 +1,4 @@
+import { recordPayment } from "@/server/payments/record";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { dueDateOf, issueDateOf } from "@/server/billing/dates";
@@ -264,6 +265,29 @@ describe("someone reports a reference another member already reported", () => {
 
     submit(ana.id, addStatement(ana.id, "2026-09").id, "SHARED 1111 2222"); // the same member tries again
     expect(ofType("ADMIN_DUPLICATE_ATTEMPT")).toHaveLength(before + 1);
+  });
+
+  it("doesn't say the other member reported it when an admin recorded it", () => {
+    const ben = db.insert(s.users).values({ email: "ben@example.com", name: "Ben Cruz" }).returning().get();
+    const st = addStatement(ben.id);
+    const recorded = recordPayment(db, {
+      adminId: admin.id,
+      id: crypto.randomUUID(),
+      statementId: st.id,
+      expectedOutstandingMinor: st.outstandingMinor,
+      amountMinor: st.outstandingMinor,
+      rest: "OWED",
+      transactionRef: "SHARED 1111 2222",
+      now: NOW,
+    });
+    expect(recorded.ok).toBe(true);
+
+    submit(ana.id, addStatement(ana.id).id, "shared-1111-2222");
+    const [alert] = ofType("ADMIN_DUPLICATE_ATTEMPT");
+    expect(alert.subject).toBe("Ana R. Reyes tried to report a reference already recorded for Ben Cruz");
+    const body = copyFor("ADMIN_DUPLICATE_ATTEMPT", JSON.parse(alert.payload)).body.join(" ");
+    expect(body).toContain("an admin had already recorded it as Ben Cruz's payment");
+    expect(body).not.toContain("had already reported it");
   });
 
   it("stays quiet when a member trips over their own earlier report", () => {

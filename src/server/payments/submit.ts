@@ -1,4 +1,4 @@
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, notInArray } from "drizzle-orm";
 import { recordAudit } from "@/server/audit";
 import { notifyDuplicateAttempt, notifyPaymentSubmitted } from "@/server/email/notify";
 import type { Db } from "@/server/db/client";
@@ -20,6 +20,15 @@ export type SubmitResult =
   | { ok: false; error: "STATEMENT_CHANGED"; outstandingMinor: number; revision: number };
 
 const asDb = (tx: unknown) => tx as Db;
+
+/** The payment holding a reference, if any: declined and reversed payments have released theirs. */
+export function referenceInUse(db: Db, transactionRefNorm: string): Payment | undefined {
+  return db
+    .select()
+    .from(payments)
+    .where(and(eq(payments.transactionRefNorm, transactionRefNorm), notInArray(payments.status, ["DECLINED", "REVERSED"])))
+    .get();
+}
 
 /**
  * A member reports a payment they made outside the app. This only records the claim: nothing is
@@ -54,11 +63,7 @@ export function submitPayment(db: Db, args: { userId: string; input: PaymentInpu
     if (!destination) return { ok: false, error: "INVALID_DESTINATION" };
 
     const transactionRefNorm = normalizeReference(input.transactionRef);
-    const inUse = t
-      .select()
-      .from(payments)
-      .where(and(eq(payments.transactionRefNorm, transactionRefNorm), ne(payments.status, "DECLINED")))
-      .get();
+    const inUse = referenceInUse(t, transactionRefNorm);
     if (inUse) {
       // First reporter wins, so a member reporting someone else's receipt would otherwise look like its owner. Tell the
       // admins (once per pair) and keep a record. Written here, not rolled back: the refusal below commits it.

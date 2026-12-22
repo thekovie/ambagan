@@ -12,6 +12,7 @@ import {
   EMAIL_STATUSES,
   EMAIL_TYPES,
   JOB_STATUSES,
+  PAYMENT_SOURCES,
   PAYMENT_STATUSES,
   ROLES,
   STATEMENT_STATUSES,
@@ -269,14 +270,15 @@ export const payments = sqliteTable(
     id: id(),
     statementId: text("statement_id").notNull().references(() => statements.id, { onDelete: "restrict" }),
     userId: text("user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
-    /** Where the money was sent (our account) vs. the app it was sent from — stored separately. */
-    destinationMethodId: text("destination_method_id").notNull().references(() => paymentMethods.id, { onDelete: "restrict" }),
-    sendingApp: text("sending_app").notNull(),
+    /** Where the money was sent (our account) vs. the app it was sent from — stored separately. Null when not known. */
+    destinationMethodId: text("destination_method_id").references(() => paymentMethods.id, { onDelete: "restrict" }),
+    sendingApp: text("sending_app"),
+    /** What actually arrived; 0 on a row that only records a waiver. */
     amountMinor: integer("amount_minor").notNull(),
-    transactionRef: text("transaction_ref").notNull(),
-    /** Uppercased, alphanumeric-only copy used for duplicate detection. */
-    transactionRefNorm: text("transaction_ref_norm").notNull(),
-    transactionDate: integer("transaction_date", { mode: "timestamp_ms" }).notNull(),
+    transactionRef: text("transaction_ref"),
+    /** Uppercased, alphanumeric-only copy used for duplicate detection. Null, never "", when there is no reference. */
+    transactionRefNorm: text("transaction_ref_norm"),
+    transactionDate: integer("transaction_date", { mode: "timestamp_ms" }),
     notes: text("notes"),
     status: text("status", { enum: PAYMENT_STATUSES }).notNull().default("PENDING"),
     submittedAt: integer("submitted_at", { mode: "timestamp_ms" })
@@ -285,8 +287,18 @@ export const payments = sqliteTable(
     reviewedBy: text("reviewed_by").references(() => users.id, { onDelete: "set null" }),
     reviewedAt: integer("reviewed_at", { mode: "timestamp_ms" }),
     declineReason: text("decline_reason"),
-    /** Required when an admin approves an amount different from the statement. */
+    /** Why an admin waived the rest, or accepted more than was owed. */
     adjustmentNote: text("adjustment_note"),
+    source: text("source", { enum: PAYMENT_SOURCES }).notNull().default("MEMBER"),
+    /** The part of the statement this row forgave: never money received. */
+    waivedMinor: integer("waived_minor").notNull().default(0),
+    /** What the member said they sent, kept when the admin corrected the amount. */
+    reportedMinor: integer("reported_minor"),
+    /** Someone else who paid on this person's behalf. Admins only. */
+    payerName: text("payer_name"),
+    reversedAt: integer("reversed_at", { mode: "timestamp_ms" }),
+    reversedBy: text("reversed_by").references(() => users.id, { onDelete: "set null" }),
+    reversalReason: text("reversal_reason"),
   },
   (t) => [
     index("payment_statement_idx").on(t.statementId),
@@ -295,9 +307,9 @@ export const payments = sqliteTable(
     // Enforced by the database, not just the service, so a double-click or a race can't slip through:
     // a statement has at most one payment waiting for the admin...
     uniqueIndex("payment_one_pending_per_statement").on(t.statementId).where(sql`${t.status} = 'PENDING'`),
-    // ...and a transaction reference can be in use only once. Declined payments release their
-    // reference so the member can resubmit corrected details.
-    uniqueIndex("payment_reference_in_use").on(t.transactionRefNorm).where(sql`${t.status} != 'DECLINED'`),
+    // ...and a transaction reference can be in use only once. Declined and reversed payments release their
+    // reference so it can be submitted or recorded again.
+    uniqueIndex("payment_reference_in_use").on(t.transactionRefNorm).where(sql`${t.status} NOT IN ('DECLINED','REVERSED')`),
   ],
 );
 

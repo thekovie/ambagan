@@ -29,7 +29,7 @@ export function addPaymentMethod(db: Db, label: string, actorId: string): { ok: 
 
 /** Ids of methods that past payments point to: those can only be switched off, never deleted. */
 export function usedMethodIds(db: Db): Set<string> {
-  return new Set(db.selectDistinct({ id: payments.destinationMethodId }).from(payments).all().map((row) => row.id));
+  return new Set(db.selectDistinct({ id: payments.destinationMethodId }).from(payments).all().flatMap((row) => (row.id ? [row.id] : [])));
 }
 
 export type DeleteMethodResult =

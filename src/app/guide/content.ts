@@ -27,7 +27,7 @@ export const MEMBER_GUIDE: GuideSection[] = [
       { title: "Check what else is waiting", body: "\"Also waiting on you\" lists any other bills. \"Coming up\" shows what will be issued next, so nothing surprises you." },
       {
         title: "Know the bottom bar",
-        body: "Home is where you act. Statements has every bill you've had. History shows the payments you've reported and what became of them. Me is your name, your email and Sign out.",
+        body: "Home is where you act. Statements has every bill you've had. History shows your payments, reported by you or recorded by the admin, and what became of them. Me is your name, your email and Sign out.",
       },
     ],
   },
@@ -56,6 +56,10 @@ export const MEMBER_GUIDE: GuideSection[] = [
         body: "The admin looks for your reference in their account. Your bill shows Under verification (and History says Waiting for check), and you can't be charged late fees for the wait.",
       },
       { title: "Paid", body: "Once it's confirmed, the bill turns green and you get an email. Nothing more to do." },
+      {
+        title: "Partly paid",
+        body: "If only part of a bill has arrived, it says Partly paid and shows what is left. Pay the rest the same way. The admin may also waive it.",
+      },
       { title: "Not confirmed", body: "If the admin couldn't match it, you'll see why. Fix the details and report it again from the same bill." },
     ],
   },
@@ -117,8 +121,17 @@ export const ADMIN_GUIDE: GuideSection[] = [
       },
       {
         title: "Verify payments",
-        body: "When a friend reports a payment you're emailed, and Verify shows a count. Open it, look for the reference in your own bank or wallet, then approve it or decline it with a reason. No receipt is kept, so your account is the proof.",
+        body: "When a friend reports a payment you're emailed, and Verify shows a count. Open it, look for the reference in your own bank or wallet, then approve it or decline it with a reason. If a different amount arrived, enter it and say whether the rest is still owed or waived. No receipt is kept, so your account is the proof.",
         link: { href: "/admin/payments", label: "Open Verify" },
+      },
+      {
+        title: "Mark as paid",
+        body: "Got cash, or money nobody reported? On Statements or an ambag, choose Mark as paid. The amount is filled in; change it for a part payment, then say whether the rest is still owed or waived. Details such as how and when are optional.",
+        link: { href: "/admin/statements", label: "Open Statements" },
+      },
+      {
+        title: "Waive the rest, or undo",
+        body: "On a partly paid bill, Waive the rest lets the balance go; it is never counted as money received. Recorded something by mistake? Choose Undo this payment and give a reason: the record stays, the balance comes back and the member is emailed.",
       },
       {
         title: "Read Overview",

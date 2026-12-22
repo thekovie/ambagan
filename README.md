@@ -46,6 +46,7 @@ ambagan is the boring, friendly fix:
 |---|---|
 | **Monthly statements** | Every active member gets a statement on the plan's issue day (default the 1st, due the 10th), plus an email. Someone who joins after the due day starts next month. |
 | **Report, then verify** | Members pay outside the app, then report the reference number, amount, time and the app they paid from. You see what they owed next to what they claim, then approve or decline (a decline needs a reason, and they can report again). |
+| **Mark as paid** | Record cash or other money nobody reported, in full or in part. Waive what you let go, and undo a mistake with a reason: nothing is deleted. |
 | **Receipt scanning** | Optional, in-browser OCR ([Tesseract.js](https://github.com/naptha/tesseract.js)) fills the form from a screenshot. Every field is shown for the member to check. |
 | **Ambag** | One-off bills you fronted, such as dinner or a gift. Split equally, by shares, by percent, by exact amounts or by receipt items. |
 | **Friends without an account** | Add someone with just a name and they pay through a private link that only they have. |
@@ -115,7 +116,7 @@ ambagan is the boring, friendly fix:
 1. **Invite.** You invite friends by email. Sign-in is a 6-digit code emailed to them.
 2. **Statement.** Each month (Asia/Manila), every active member gets a statement and an email. Default is PHP 50.00 due on the 10th, and you set the real amount per plan.
 3. **Pay.** The member opens the statement, pays one of your payment methods in their own app, then reports it. **Scan receipt** can read the reference, amount and time from a screenshot, inside the browser.
-4. **Verify.** The statement shows **Waiting for check**. You find the transaction in your own account and approve or decline. Only your approval marks a statement paid.
+4. **Verify.** The statement shows **Waiting for check**. You find the transaction in your own account and approve or decline. A statement becomes paid only when you approve a report or record the payment yourself.
 5. **Done.** Everyone is emailed at each step. Reminders go only to people who still owe.
 
 ## Run it
@@ -201,7 +202,7 @@ The quick answers are in [docs/deployment.md](docs/deployment.md#troubleshooting
 
 - **No offline use.** The app can be installed to the home screen, but it has no service worker and caches nothing, so every screen needs a connection. On iOS, sign in inside the installed app with the 6-digit code (a link opened from Mail signs in Safari, not the app).
 - **Receipt scanning has only been tested on synthetic receipts.** Accuracy on real GCash, Maya and MariBank screenshots is unmeasured, which is why every field is shown for the member to confirm. It can be skipped entirely.
-- **Payments are whole-statement.** A different amount is only accepted if the admin records why (treating it as settled in full). There are no partial payments or allocations.
+- **One payment, one statement.** A statement can be paid in several parts, but one transfer can't be spread over several statements. An overpayment is recorded, not kept as credit, and there are no refunds.
 - **Verification is manual by design.** There is no bank or wallet integration, and no receipt is stored, so the admin's own account is the evidence.
 - Email was verified against a local TLS SMTP server, not yet a hosted provider. Delivery to an inbox can't be confirmed: "Sent" means the mail server accepted it.
 - Only the current Manila month is issued automatically. If the app was down for a plan's whole issue-day-to-month-end window, use **Generate missing** by hand.

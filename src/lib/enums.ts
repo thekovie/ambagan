@@ -3,7 +3,9 @@ export const ROLES = ["MEMBER", "ADMIN"] as const;
 export const STATEMENT_STATUSES = ["UNPAID", "UNDER_VERIFICATION", "PAID", "OVERDUE", "CANCELLED"] as const;
 /** RECURRING = a monthly plan members join. ONE_OFF = the single hidden plan every ambag bill's statements point to. */
 export const SUBSCRIPTION_KINDS = ["RECURRING", "ONE_OFF"] as const;
-export const PAYMENT_STATUSES = ["PENDING", "APPROVED", "DECLINED"] as const;
+export const PAYMENT_STATUSES = ["PENDING", "APPROVED", "DECLINED", "REVERSED"] as const;
+/** MEMBER = the person reported it; ADMIN = an admin recorded it (or waived the rest). */
+export const PAYMENT_SOURCES = ["MEMBER", "ADMIN"] as const;
 export const EMAIL_TYPES = [
   "INVITATION",
   "LOGIN",
@@ -15,6 +17,7 @@ export const EMAIL_TYPES = [
   "ADMIN_VERIFY_REQUEST",
   "PAYMENT_APPROVED",
   "PAYMENT_DECLINED",
+  "PAYMENT_REVERSED",
   "ADMIN_DUPLICATE_ATTEMPT",
   "PAYMENT_DETAILS_CHANGED",
   "BILL_UPDATED",
@@ -29,5 +32,6 @@ export type Role = (typeof ROLES)[number];
 export type StatementStatus = (typeof STATEMENT_STATUSES)[number];
 export type SubscriptionKind = (typeof SUBSCRIPTION_KINDS)[number];
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+export type PaymentSource = (typeof PAYMENT_SOURCES)[number];
 export type EmailType = (typeof EMAIL_TYPES)[number];
 export type EmailStatus = (typeof EMAIL_STATUSES)[number];

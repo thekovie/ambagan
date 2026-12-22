@@ -1,21 +1,23 @@
 import { ReceiptText } from "lucide-react";
 import type { Metadata } from "next";
 import { EmptyState } from "@/components/empty-state";
+import { PaymentControls } from "@/components/payment-entries";
 import { StatusPill } from "@/components/status-pill";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { formatDate } from "@/lib/dates";
 import { STATEMENT_STATUSES } from "@/lib/enums";
 import { formatMinor } from "@/lib/money";
-import { settlementNote, settlementOf } from "@/lib/settlement";
+import { isPartlyPaid, receivedLine, settlementNote, settlementOf } from "@/lib/settlement";
 import { STATUS_META } from "@/lib/status";
-import { effectiveStatus } from "@/lib/statement-view";
+import { effectiveStatus, shownStatus } from "@/lib/statement-view";
 import { requireAdmin } from "@/server/auth/session";
 import { listPendingPenalties } from "@/server/billing/penalty";
 import { periodLabel, RECENT_PERIOD_COUNT, recentPeriods } from "@/server/billing/period";
 import { listStatements } from "@/server/billing/statements";
 import { getDb } from "@/server/db/client";
+import { pickableMethods } from "@/server/payments/methods";
 import { listJobRuns, lastSuccessfulRun } from "@/server/jobs/runner";
 import { DAILY_JOB } from "@/server/jobs/schedule";
 import { listSubscriptions } from "@/server/subscriptions/service";
@@ -39,6 +41,7 @@ export default async function AdminStatementsPage({ searchParams }: PageProps<"/
   const status = STATEMENT_STATUSES.find((s) => s === params.status);
 
   const rows = listStatements(db, { period, status, now });
+  const methods = pickableMethods(db);
   const pending = listPendingPenalties(db);
   const plans = listSubscriptions(db)
     .filter((p) => p.isActive)
@@ -135,13 +138,16 @@ export default async function AdminStatementsPage({ searchParams }: PageProps<"/
           ) : (
             <ul className="flex flex-col gap-3">
               {rows.map((row) => {
-                const received = settlementNote(settlementOf(row), row.currency);
+                const received = isPartlyPaid(row) ? receivedLine(row, row.currency) : settlementNote(settlementOf(row), row.currency);
                 const shown = effectiveStatus(row, now);
+                // Money that arrived fixes the amount and rules out cancelling, as the server does.
+                const untouched = (row.status === "UNPAID" || row.status === "OVERDUE") && row.receivedMinor === 0;
+                const name = row.memberName || row.memberEmail;
                 return (
                   <li key={row.id} className="sheet flex flex-col gap-3 p-4 sm:p-5">
                     <div className="grid items-start gap-x-6 gap-y-2 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto]">
                       <div className="min-w-0">
-                        <p className="truncate font-bold">{row.memberName || row.memberEmail}</p>
+                        <p className="font-bold break-words">{name}</p>
                         <p className="truncate text-sm text-muted-foreground">{row.memberEmail}</p>
                         <p className="mt-1 font-mono text-xs">{row.reference}</p>
                       </div>
@@ -151,7 +157,7 @@ export default async function AdminStatementsPage({ searchParams }: PageProps<"/
                         </p>
                         <p className="text-sm">
                           {formatMinor(row.amountMinor, row.currency)}
-                          {row.outstandingMinor !== row.amountMinor ? (
+                          {row.outstandingMinor !== row.amountMinor && !isPartlyPaid(row) ? (
                             <span className="text-muted-foreground">
                               {" "}
                               · owes {formatMinor(row.outstandingMinor, row.currency)}
@@ -161,17 +167,36 @@ export default async function AdminStatementsPage({ searchParams }: PageProps<"/
                         {received ? <p className="text-sm text-muted-foreground">{received}</p> : null}
                         <p className="text-sm text-muted-foreground">Due {formatDate(row.dueAt)}</p>
                       </div>
-                      <StatusPill status={shown} />
+                      <StatusPill status={shownStatus(row, now)} />
                     </div>
                     {row.penaltyMinor > 0 ? (
                       <div className="flex flex-wrap items-center gap-3">
                         <p className="text-sm font-semibold">Includes {formatMinor(row.penaltyMinor, row.currency)} in late fees from earlier months</p>
-                        {row.status === "UNPAID" || row.status === "OVERDUE" ? <RemoveLateFee statementId={row.id} reference={row.reference} /> : null}
+                        {untouched ? <RemoveLateFee statementId={row.id} reference={row.reference} /> : null}
                       </div>
                     ) : null}
-                    {row.status === "UNPAID" || row.status === "OVERDUE" ? (
-                      <CancelStatement statementId={row.id} reference={row.reference} />
+                    {row.pendingPaymentId ? (
+                      <div>
+                        {/* A plain link: a Next <Link> doesn't update :target on the Verify page. */}
+                        <a href={`/admin/payments#${row.pendingPaymentId}`} className={buttonVariants({ variant: "candy" })}>
+                          Review payment<span className="sr-only"> from {name}</span>
+                        </a>
+                      </div>
                     ) : null}
+                    <PaymentControls
+                      statementId={row.id}
+                      name={row.memberName?.split(/\s+/)[0] || name}
+                      status={shown}
+                      amountMinor={row.amountMinor}
+                      outstandingMinor={row.outstandingMinor}
+                      receivedMinor={row.receivedMinor}
+                      currency={row.currency}
+                      payments={row.payments}
+                      methods={methods}
+                      recordId={crypto.randomUUID()}
+                      waiveId={crypto.randomUUID()}
+                    />
+                    {untouched ? <CancelStatement statementId={row.id} reference={row.reference} /> : null}
                     {row.status === "CANCELLED" && row.cancelReason ? (
                       <p className="text-sm text-muted-foreground">Cancelled: {row.cancelReason}</p>
                     ) : null}

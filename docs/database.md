@@ -34,7 +34,7 @@ SQLite (via `better-sqlite3`) with Drizzle ORM, one file on the `/data` volume. 
 **Payments**
 
 - `payment_method`: whatever the admin adds (GCash, a bank, PayPal…); `kind` is a legacy tag ("CUSTOM" for new ones, nothing depends on it): label, account holder and number, instructions, `qr_file`/`qr_mime` (a file name inside the assets folder, served only through an authorized route), `is_active`.
-- `payment`: a member's report. `destination_method_id` (where the money went) and `sending_app` (where it came from) are separate; `amount_minor`, `transaction_ref` and `transaction_ref_norm` (uppercase letters and digits only, for duplicate detection), `transaction_date`, `notes`, `status` (`PENDING`/`APPROVED`/`DECLINED`), `submitted_at`, `reviewed_by`/`reviewed_at`, `decline_reason`, `adjustment_note`. Rows are never deleted: a decline keeps the original submission.
+- `payment`: a member's report (`source = MEMBER`), or money an admin recorded or waived (`ADMIN`). `destination_method_id` (where the money went) and `sending_app` (where it came from) are separate; `amount_minor`, `transaction_ref` and `transaction_ref_norm` (uppercase letters and digits only, for duplicate detection), `transaction_date`, `notes`, `status` (`PENDING`/`APPROVED`/`DECLINED`/`REVERSED`), `submitted_at`, `reviewed_by`/`reviewed_at`, `decline_reason`, `adjustment_note`, `waived_minor` (what was let go; a later waiver is its own row with `amount_minor` 0), `reported_minor` (the member's figure when the admin corrected it), `payer_name`, `reversed_at`/`reversed_by`/`reversal_reason`. The method, sending app, reference and date are null when not known, as for cash. Rows are never deleted: a decline or an undo keeps the original.
 
 **Operations**
 
@@ -50,7 +50,7 @@ SQLite (via `better-sqlite3`) with Drizzle ORM, one file on the `/data` volume. 
 | One statement per member, plan and month (makes generation idempotent) | unique index `statement_cycle_uq` |
 | Statement references are unique | unique `reference` |
 | At most one payment waiting for the admin per statement | partial unique index `payment_one_pending_per_statement` (`WHERE status = 'PENDING'`) |
-| A transaction reference can't be reported twice, but a declined one can be reused | partial unique index `payment_reference_in_use` (`WHERE status != 'DECLINED'`) |
+| A transaction reference can't be used twice, but a declined or reversed one can be reused | partial unique index `payment_reference_in_use` (`WHERE status NOT IN ('DECLINED','REVERSED')`) |
 | A member belongs to a plan once | unique `membership_user_sub_uq` |
 | No dangling money records | `ON DELETE RESTRICT` from statements and payments to users, plans and methods |
 | A message is queued at most once per event | unique `email_log.dedupe_key` |
@@ -66,3 +66,5 @@ Tests open an in-memory database and apply the same migrations (`tests/helpers/d
 ## Looking inside
 
 There is no `sqlite3` binary in the image by design. To read data, take a backup (it is a plain SQLite file) and open it on your own machine with any SQLite tool. Don't edit the live database by hand.
+
+Migration `0007` rebuilds the `payment` table (new nullable columns) and records past accepted-for-less amounts as waived. Take a backup before upgrading across it.
