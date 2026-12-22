@@ -58,8 +58,8 @@ describe("Maya", () => {
     expect(r.recipient).toBe("Kovie D.");
   });
 
-  it("prefers the labelled total over the base amount and the fee", () => {
-    expect(parseReceipt(MAYA_WITH_FEE).amountMinor).toEqual({ value: 7550, confidence: "high" });
+  it("takes the amount sent, not the total that includes the fee", () => {
+    expect(parseReceipt(MAYA_WITH_FEE).amountMinor).toEqual({ value: 7500, confidence: "high" });
   });
 
   it("refuses to guess between several unlabelled amounts", () => {

@@ -5,6 +5,7 @@ import type { Db } from "@/server/db/client";
 import { displayEmail } from "@/lib/guest";
 import { cleanFreeText } from "@/lib/names";
 import { statements, users } from "@/server/db/schema";
+import { receivedByStatement } from "@/server/payments/received";
 
 export type Statement = typeof statements.$inferSelect;
 
@@ -107,7 +108,7 @@ export interface StatementFilters {
   limit?: number;
 }
 
-export type AdminStatementRow = Statement & { memberName: string | null; memberEmail: string };
+export type AdminStatementRow = Statement & { memberName: string | null; memberEmail: string; receivedMinor: number };
 
 /**
  * Status filters follow what the UI displays: an UNPAID statement past its due day counts as
@@ -129,13 +130,19 @@ export function listStatements(db: Db, filters: StatementFilters): AdminStatemen
     filters.subscriptionId ? eq(statements.subscriptionId, filters.subscriptionId) : undefined,
   ].filter((c) => c !== undefined);
 
-  return db
+  const rows = db
     .select({ statement: statements, memberName: users.name, memberEmail: users.email })
     .from(statements)
     .innerJoin(users, eq(users.id, statements.userId))
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(desc(statements.period), users.email)
     .limit(filters.limit ?? 500)
-    .all()
-    .map((r) => ({ ...r.statement, memberName: r.memberName, memberEmail: displayEmail(r.memberEmail) }));
+    .all();
+  const received = receivedByStatement(db, rows.map((r) => r.statement.id));
+  return rows.map((r) => ({
+    ...r.statement,
+    memberName: r.memberName,
+    memberEmail: displayEmail(r.memberEmail),
+    receivedMinor: received.get(r.statement.id) ?? 0,
+  }));
 }

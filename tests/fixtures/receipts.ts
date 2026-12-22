@@ -45,7 +45,7 @@ MB2610104125987
 Transaction Date
 10 Oct 2026 16:25:08`;
 
-/** Fee plus total: the total is what the recipient is owed to have received. */
+/** Fee plus total: the amount sent is the payment, the total includes what the sender paid on top. */
 export const MAYA_WITH_FEE = `Maya
 Transfer successful
 Amount ₱75.00

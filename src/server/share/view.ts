@@ -1,10 +1,12 @@
 import { desc, eq } from "drizzle-orm";
 import type { PaymentStatus, StatementStatus } from "@/lib/enums";
+import type { Settlement } from "@/lib/settlement";
 import { effectiveStatus } from "@/lib/statement-view";
 import { shareOf, type ShareView } from "@/server/bills";
 import type { Db } from "@/server/db/client";
 import { bills, payments, statements, users } from "@/server/db/schema";
 import { listMethodsForStatement } from "@/server/payments/methods";
+import { settlementFor } from "@/server/payments/received";
 
 type Statement = typeof statements.$inferSelect;
 type User = typeof users.$inferSelect;
@@ -24,6 +26,7 @@ export interface ShareLinkView {
   status: StatementStatus;
   /** Only this person's slice of the bill: never anyone else's name, amount or id. */
   share: ShareView;
+  settlement: Settlement;
   /** True while a payment can still be reported (unpaid or overdue). */
   payable: boolean;
   /** Where they can send the money: only the accounts switched on. */
@@ -51,6 +54,7 @@ export function getShareLinkView(db: Db, access: { statement: Statement; user: U
     statement,
     status,
     share,
+    settlement: settlementFor(db, statement),
     payable: status === "UNPAID" || status === "OVERDUE",
     methods: listMethodsForStatement(db, statement).map((m) => ({
       id: m.id,

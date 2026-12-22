@@ -54,3 +54,7 @@ Separately, when an active payment method's account holder, account number or QR
 - Each step sends an email (member confirmation and admin request on submit; member result on approve/decline). They are queued in the same transaction as the change and sent afterwards, so a mail outage never blocks a payment: see [email.md](email.md).
 - An admin who is also a member could approve their own report. Approver identity is audited, so this is left as a policy choice (a six-person group with one admin); reject `payment.userId === adminId` if you want separation of duties.
 - No automatic matching with bank/e-wallet data: verification is manual by design.
+
+## Collected amounts
+
+"Collected" is always the sum of **approved payments**, never the amounts of statements marked paid. `settlementOf` (`src/lib/settlement.ts`) works out one statement: received, still owed, waiting for a check, waived (settled for less) and overpaid. `settlementTotals` adds them up. `receivedByStatement` (`src/server/payments/received.ts`) supplies the approved sums. Any new screen, report or export must use these, so ₱400 accepted on a ₱500 share reads as ₱400 collected and ₱100 waived everywhere. Refunds and credits don't exist yet.

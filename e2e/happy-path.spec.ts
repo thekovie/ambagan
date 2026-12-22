@@ -183,14 +183,41 @@ test("a member is invited, pays with a scanned receipt, and the admin verifies i
   await test.step("the member scans a receipt and sends the payment for checking", async () => {
     await member.getByRole("link", { name: /Pay now/ }).first().click();
     await expect(member.getByRole("heading", { name: /Scan your receipt/ })).toBeVisible();
-    await member.locator('input[type="file"]').setInputFiles({
-      name: "receipt.png",
-      mimeType: "image/png",
-      buffer: await receiptPng(member, "50.00", "7034 512 840193"),
+    // Reading happens on the device: nothing may be sent while it does.
+    const sent: string[] = [];
+    member.on("request", (request) => {
+      // blob: is the preview reading the picked file from memory, not the network.
+      if (request.url().startsWith("blob:")) return;
+      if (request.method() !== "GET" || request.postData() !== null || !request.url().startsWith(BASE_URL)) sent.push(`${request.method()} ${request.url()}`);
     });
-    await expect(member.getByText(/Filled in:/)).toBeVisible({ timeout: 90_000 });
+    const receipt = { name: "receipt.png", mimeType: "image/png", buffer: await receiptPng(member, "50.00", "7034 512 840193") };
+    const pick = () => member.locator('input[type="file"]').setInputFiles(receipt);
+    const reference = member.getByLabel("Reference number");
+
+    await within("cancelling a scan returns to idle", async () => {
+      await pick();
+      await member.getByRole("button", { name: "Cancel" }).click();
+      await expect(member.getByRole("button", { name: "Choose screenshot" })).toBeEnabled();
+      await expect(member.getByRole("button", { name: "Choose screenshot" })).toBeFocused();
+      await expect(member.getByRole("progressbar")).toHaveCount(0);
+    });
+    await expect(reference).toHaveValue("");
+
+    await reference.fill("MINE12345678");
+    await within("a scan keeps what was typed", async () => {
+      await pick();
+      await expect(member.getByText(/Filled in:/)).toBeVisible({ timeout: DEADLINE_MS });
+    });
+    await expect(reference).toHaveValue("MINE12345678");
+    await expect(member.getByText("Receipt says 7034512840193")).toBeVisible();
     await expect(member.getByLabel("Amount sent (₱)")).toHaveValue("50.00");
-    await expect(member.getByLabel("Reference number")).not.toHaveValue("");
+    await member.getByRole("button", { name: "Use this" }).click();
+    await expect(reference).toHaveValue("7034512840193");
+    // The same reference as the receipt prints it, with spaces: there is nothing to correct.
+    await reference.fill("7034 512 840193");
+    await expect(member.getByText(/^Receipt says/)).toHaveCount(0, { timeout: 5_000 });
+    expect(sent).toEqual([]);
+    member.removeAllListeners("request");
 
     // Only one place to pay: there is nothing to choose, so the form does not ask.
     await expect(member.getByRole("radio", { name: /GCash/ })).toHaveCount(0);
@@ -375,6 +402,14 @@ test("a member is invited, pays with a scanned receipt, and the admin verifies i
     await expect(member.getByText("Service charge")).toBeVisible();
     await expect(member.getByText("₱660.00").first()).toBeVisible();
     await expect(member.getByText("Billing period")).toHaveCount(0);
+
+    // Printed, it is a letterhead and the details: the dock and the toast area stay off the paper.
+    await member.emulateMedia({ media: "print" });
+    await expect(member.getByText("Statement of Account")).toBeVisible();
+    await expect(member.locator(".dock")).toHaveCSS("display", "none");
+    await expect(member.locator(".toast-viewport")).toHaveCSS("display", "none");
+    await member.emulateMedia({ media: "screen" });
+    await expect(member.getByRole("navigation", { name: "Main" })).toBeVisible();
   });
 
   await test.step("a photo of a receipt pre-fills the items, the service charge and the receipt total", async () => {

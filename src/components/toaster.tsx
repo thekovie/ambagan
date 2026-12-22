@@ -28,7 +28,7 @@ export function Toaster() {
   return (
     <Toast.Provider toastManager={toastManager} timeout={TOAST_MS}>
       <Toast.Portal>
-        <Toast.Viewport className="toast-viewport print:hidden">
+        <Toast.Viewport className="toast-viewport print:hidden!">
           <ToastList />
         </Toast.Viewport>
       </Toast.Portal>

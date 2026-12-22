@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { OcrCancelledError, recognizeText, type RecognizeOptions } from "./engine";
+import { OcrCancelledError, OcrTimeoutError, type OcrProgress } from "./engine";
 import { RECEIPT_FILE_MESSAGES, validateReceiptFile } from "./file";
-import { prepareImage, UnreadableImageError } from "./image";
+import { UnreadableImageError } from "./image";
 
 export type OcrPhase<T> =
   | { kind: "idle" }
@@ -12,22 +12,20 @@ export type OcrPhase<T> =
   | { kind: "error"; message: string };
 
 interface UseImageOcrOptions<T> {
-  /** Turns the recognised text into whatever the form needs. The raw text never leaves this hook. */
-  parse: (text: string) => T;
+  /** Reads and parses the image, stopping when the signal aborts. Raw text must not leave it. */
+  read: (file: File, signal: AbortSignal, onProgress: (progress: OcrProgress) => void) => Promise<T>;
   /** Receives the parsed result; the form decides what to fill. */
   onResult: (result: T) => void;
   /** What to say when the receipt could not be read. */
   failureMessage: string;
-  maxSide?: number;
-  recognize?: RecognizeOptions;
 }
 
 /**
  * The shared "pick an image, read it on this device, parse it" flow behind the payment and bill scanners. The image
- * is never uploaded or stored, the raw text is parsed immediately and dropped, and errors are deliberately not logged
- * because they could carry receipt text. Leaving the page mid-scan stops the worker.
+ * is never uploaded or stored, and errors are deliberately not logged because they could carry receipt text.
+ * Leaving the page mid-scan stops the worker.
  */
-export function useImageOcr<T>({ parse, onResult, failureMessage, maxSide, recognize }: UseImageOcrOptions<T>) {
+export function useImageOcr<T>({ read, onResult, failureMessage }: UseImageOcrOptions<T>) {
   const [phase, setPhase] = useState<OcrPhase<T>>({ kind: "idle" });
   const inputRef = useRef<HTMLInputElement>(null);
   const controllerRef = useRef<AbortController | null>(null);
@@ -41,13 +39,13 @@ export function useImageOcr<T>({ parse, onResult, failureMessage, maxSide, recog
       return;
     }
 
+    controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
     setPhase({ kind: "working", label: "Opening the image…", fraction: 0 });
     try {
-      const image = await prepareImage(file, maxSide);
-      const text = await recognizeText(image, ({ label, fraction }) => setPhase({ kind: "working", label, fraction }), controller.signal, recognize);
-      const result = parse(text);
+      const result = await read(file, controller.signal, ({ label, fraction }) => setPhase({ kind: "working", label, fraction }));
+      if (controller.signal.aborted) throw new OcrCancelledError();
       onResult(result);
       setPhase({ kind: "done", result });
     } catch (error) {
@@ -55,11 +53,13 @@ export function useImageOcr<T>({ parse, onResult, failureMessage, maxSide, recog
         setPhase({ kind: "idle" });
       } else if (error instanceof UnreadableImageError) {
         setPhase({ kind: "error", message: "We couldn't open that image. Try a screenshot or a clear photo of the receipt instead." });
+      } else if (error instanceof OcrTimeoutError) {
+        setPhase({ kind: "error", message: `Reading took too long. ${failureMessage}` });
       } else {
         setPhase({ kind: "error", message: failureMessage });
       }
     } finally {
-      controllerRef.current = null;
+      if (controllerRef.current === controller) controllerRef.current = null;
       // Lets the same file be chosen again.
       if (inputRef.current) inputRef.current.value = "";
     }

@@ -3,11 +3,21 @@
 import { ScanLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { scanSummary } from "@/lib/ocr/apply-bill";
-import { BILL_MAX_SIDE } from "@/lib/ocr/image";
+import { bounded, openReader, PASS_MS, type OcrProgress } from "@/lib/ocr/engine";
+import { BILL_MAX_SIDE, renderImage } from "@/lib/ocr/image";
 import { parseBillReceipt, type BillScan } from "@/lib/ocr/parse-bill";
+import { withImage } from "@/lib/ocr/scan-receipt";
 import { useImageOcr } from "@/lib/ocr/use-image-ocr";
 
-const RECOGNIZE = { layout: true };
+async function readBill(file: File, signal: AbortSignal, onProgress: (progress: OcrProgress) => void): Promise<BillScan> {
+  const image = await withImage(file, signal, (bitmap) => bounded(renderImage(bitmap, BILL_MAX_SIDE), PASS_MS, signal));
+  const reader = await openReader(signal, onProgress);
+  try {
+    return parseBillReceipt((await reader.read(image.blob, "layout")).text);
+  } finally {
+    reader.close();
+  }
+}
 
 /**
  * Optional helper for the itemised form: reads a photo of a shop or restaurant receipt on this device and hands the
@@ -16,11 +26,9 @@ const RECOGNIZE = { layout: true };
  */
 export function BillScanner({ onScanned }: { onScanned: (scan: BillScan) => void }) {
   const { phase, scan, inputRef, cancel } = useImageOcr<BillScan>({
-    parse: parseBillReceipt,
+    read: readBill,
     onResult: onScanned,
     failureMessage: "We couldn't read that receipt. You can add the items by hand below.",
-    maxSide: BILL_MAX_SIDE,
-    recognize: RECOGNIZE,
   });
   const working = phase.kind === "working";
   const summary = phase.kind === "done" ? scanSummary(phase.result) : null;
