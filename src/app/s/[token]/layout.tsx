@@ -21,13 +21,13 @@ export async function generateMetadata(): Promise<Metadata> {
 export default function ShareLayout({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh">
-      <header className="mx-auto flex h-16 max-w-xl items-center px-4 sm:px-6">
+      <header className="mx-auto flex h-16 max-w-xl items-center px-4 sm:px-6 print:hidden">
         <Wordmark />
       </header>
-      <main id="main" className="mx-auto w-full max-w-xl px-4 pb-6 pt-3 sm:px-6">
+      <main id="main" className="mx-auto w-full max-w-xl px-4 pb-6 pt-3 sm:px-6 print:p-0">
         {children}
       </main>
-      <footer className="mx-auto w-full max-w-xl px-4 pb-16 text-sm text-muted-foreground sm:px-6">
+      <footer className="mx-auto w-full max-w-xl px-4 pb-16 text-sm text-muted-foreground sm:px-6 print:hidden">
         {/* A plain link with noreferrer: this page's address is a credential, so it must not reach our own logs as a Referer. */}
         <a href="/privacy" rel="noreferrer" className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
           Privacy policy

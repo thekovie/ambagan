@@ -832,3 +832,11 @@ Residual, accepted: someone behind the same carrier-NAT address or IPv6 /64 can 
 - **Data:** the `payment` table is rebuilt once (the first table rebuild here). Columns that cash doesn't have are nullable, waivers live on the payment row that settled the rest, and past accepted-for-less approvals are backfilled as waived. The balance is recomputed from the rows in one function. **Take a backup before deploying.**
 - **Screens:** Mark as paid, the payments list, Waive the rest and Undo are inline disclosures on the ambag card and the statement row. The Verify page takes a corrected amount and opens at the card that "Review payment" points to. A waiver is never shown as money received.
 - **Privacy:** the payer's name and admin notes appear only on admin pages; erasing a member clears both.
+
+## 2026-12-23 — Reminders, messages, payment acknowledgment, pay form (feat/reminders-and-pay-ux)
+
+- **Requested:** slice 3 of `docs/plans/enhancements.md`. Choices made with the owner are D1 to D8 there.
+- **Data:** migration 0008 adds `last_emailed_at` and `last_messaged_at` to statements. Reminders, combined emails, the message builder and private-link lifetime live on the server.
+- **Screens:** "Who still owes" on Statements, Share and Copy message, bulk reminders on an ambag, a payment picker that opens one method at a time, a printable payment acknowledgment, and one payment notice per page.
+- **Fixed on the way:** the pay form kept its picks after an error, "Copy message" no longer asks settled people to pay, a broken QR no longer points at a missing account number, and copying says what was copied or that it was blocked.
+- **Wording:** "Awaiting confirmation", "Regenerate private link", "Resubmit payment", "Paid using", "Payment adjustment". Stored statuses are unchanged.

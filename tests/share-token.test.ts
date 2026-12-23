@@ -105,10 +105,30 @@ describe("share link tokens", () => {
     expect(verify(shareToken(monthly, SECRET))).toEqual({ ok: false }); // monthly statements have no share links
   });
 
-  it("expire 90 days after the due date", () => {
+  it("keep working while money is owed or waiting to be checked", () => {
+    const late = new Date(anaStatement.dueAt.getTime() + 200 * DAY);
+    for (const status of ["UNPAID", "OVERDUE", "UNDER_VERIFICATION"] as const) {
+      db.update(s.statements).set({ status }).where(eq(s.statements.id, anaStatement.id)).run();
+      expect(verify(token(), late).ok).toBe(true);
+    }
+  });
+
+  it("expire 90 days after the later of the due date and settlement", () => {
     const due = anaStatement.dueAt.getTime();
+    const set = (values: Partial<typeof s.statements.$inferInsert>) => db.update(s.statements).set(values).where(eq(s.statements.id, anaStatement.id)).run();
+    set({ status: "PAID", outstandingMinor: 0 });
     expect(verify(token(), new Date(due + 89 * DAY)).ok).toBe(true);
     expect(verify(token(), new Date(due + 91 * DAY))).toEqual({ ok: false });
+
+    db.insert(s.payments)
+      .values({ statementId: anaStatement.id, userId: ana.id, amountMinor: 30000, status: "APPROVED", source: "ADMIN", reviewedAt: new Date(due + 100 * DAY) })
+      .run();
+    expect(verify(token(), new Date(due + 189 * DAY)).ok).toBe(true);
+    expect(verify(token(), new Date(due + 191 * DAY))).toEqual({ ok: false });
+
+    set({ status: "CANCELLED", cancelledAt: new Date(due + 300 * DAY) });
+    expect(verify(token(), new Date(due + 389 * DAY)).ok).toBe(true);
+    expect(verify(token(), new Date(due + 391 * DAY))).toEqual({ ok: false });
   });
 
   it("still open a paid or cancelled statement (the page is read-only then), but not for someone who was deactivated", () => {

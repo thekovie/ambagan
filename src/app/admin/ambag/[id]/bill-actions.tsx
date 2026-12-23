@@ -1,39 +1,27 @@
 "use client";
 
-import { Check, Copy, Link2, Mail, MessageSquareText, TriangleAlert } from "lucide-react";
-import { useActionState, useState } from "react";
+import { Check, Copy, Link2, Mail, TriangleAlert } from "lucide-react";
+import { useActionState } from "react";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Button } from "@/components/ui/button";
 import { CopyField } from "@/components/copy-field";
+import { RemindForm } from "@/components/remind-form";
+import { ShareText } from "@/components/share-text";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FAILED_MESSAGE } from "@/lib/action-messages";
 import { guardAction } from "@/lib/stale-action";
-import { addGuestEmailAction, cancelBillAction, replaceLinkAction, sendRequestAction, type CancelBillState, type RequestState } from "../actions";
-
-function useCopy() {
-  const [copied, setCopied] = useState<string | null>(null);
-  async function copy(key: string, text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      // Clipboard blocked (typical on a plain-http home server): the caller shows the text in a field to copy by hand.
-      setCopied("failed");
-      return;
-    }
-    setCopied(key);
-    setTimeout(() => setCopied((current) => (current === key ? null : current)), 2000);
-  }
-  return { copied, copy };
-}
+import { useCopy } from "@/lib/use-copy";
+import { remindStatementAction } from "@/app/admin/statements/actions";
+import { addGuestEmailAction, cancelBillAction, replaceLinkAction, type CancelBillState, type RequestState } from "../actions";
 
 interface ShareActionsProps {
   billId: string;
   statementId: string;
   name: string;
   url: string;
-  /** A ready-to-send chat message that includes the link. */
-  message: string;
+  /** A ready-to-send chat message that includes the link; null when there is nothing to say. */
+  message: string | null;
   /** Only while the share is still unpaid: a settled or cancelled share has nothing left to send. */
   open: boolean;
   userId: string;
@@ -42,49 +30,44 @@ interface ShareActionsProps {
   isGuest: boolean;
 }
 
-/** Copy this person's link or a ready-made chat message, or replace the link if it went to the wrong chat. */
+/** Share or copy a ready-made chat message, copy this person's link, email them, or replace the link if it went to the wrong chat. */
 const guardedCancel = guardAction<CancelBillState>(cancelBillAction, () => ({ error: FAILED_MESSAGE }));
 
 export function ShareActions({ billId, statementId, name, url, message, open, userId, email, isGuest }: ShareActionsProps) {
-  const { copied, copy } = useCopy();
+  const { result: copied, copy } = useCopy();
   const [state, replace] = useActionState<CancelBillState, FormData>(guardAction(replaceLinkAction), {});
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button type="button" size="sm" variant={open ? "secondary" : "ghost"} onClick={() => copy("link", url)}>
-        {copied === "link" ? <Check data-icon="inline-start" /> : <Link2 data-icon="inline-start" />}
-        {copied === "link" ? "Copied" : "Copy link"}
+      {message ? <ShareText text={message} who={name} statementIds={open ? [statementId] : undefined} variant={open ? "secondary" : "ghost"} /> : null}
+      <Button type="button" size="sm" variant={open ? "secondary" : "ghost"} onClick={() => copy(url)}>
+        {copied === "copied" ? <Check data-icon="inline-start" /> : <Link2 data-icon="inline-start" />}
+        {copied === "copied" ? "Copied" : "Copy link"}
         <span className="sr-only"> for {name}</span>
       </Button>
-      <Button type="button" size="sm" variant={open ? "secondary" : "ghost"} onClick={() => copy("message", message)}>
-        {copied === "message" ? <Check data-icon="inline-start" /> : <MessageSquareText data-icon="inline-start" />}
-        {copied === "message" ? "Copied" : "Copy message"}
-        <span className="sr-only"> for {name}</span>
-      </Button>
-      <form action={replace}>
+      <span role="status" className="sr-only">
+        {copied === "copied" ? `Link for ${name} copied` : copied === "blocked" ? "Couldn't copy automatically. The link is shown below to copy by hand." : ""}
+      </span>
+      {copied === "blocked" ? (
+        <div className="flex w-full flex-col gap-2 rounded-xl bg-secondary p-3">
+          <p className="text-sm font-bold">Your browser blocked copying. Select and copy it here instead:</p>
+          <CopyField value={url} label={`Link for ${name}`} />
+        </div>
+      ) : null}
+      {open ? <RequestControls billId={billId} statementId={statementId} name={name} userId={userId} email={email} isGuest={isGuest} /> : null}
+      <form action={replace} className={open ? "w-full" : undefined}>
         <input type="hidden" name="billId" value={billId} />
         <input type="hidden" name="statementId" value={statementId} />
         <ConfirmButton size="sm" variant="ghost" confirmLabel={<>Sure? The old link stops working<span className="sr-only"> for {name}</span></>}>
           <Copy data-icon="inline-start" />
-          New link<span className="sr-only"> for {name}</span>
+          Regenerate private link<span className="sr-only"> for {name}</span>
         </ConfirmButton>
       </form>
-      <span role="status" className="sr-only">
-        {copied === "link" ? `Link for ${name} copied` : copied === "message" ? `Message for ${name} copied` : copied === "failed" ? "Couldn't copy automatically. The link and message are shown below to copy by hand." : ""}
-      </span>
-      {copied === "failed" ? (
-        <div className="flex w-full flex-col gap-2 rounded-xl bg-secondary p-3">
-          <p className="text-sm font-bold">Your browser blocked copying. Select and copy it here instead:</p>
-          <CopyField value={url} label={`Link for ${name}`} />
-          <CopyField value={message} label={`Message for ${name}`} />
-        </div>
-      ) : null}
       {state.error ? (
         <p role="alert" className="w-full text-sm font-semibold text-destructive">
           {state.error}
         </p>
       ) : null}
-      {open ? <RequestControls billId={billId} statementId={statementId} name={name} userId={userId} email={email} isGuest={isGuest} /> : null}
     </div>
   );
 }
@@ -94,23 +77,16 @@ export function ShareActions({ billId, statementId, name, url, message, open, us
  * form to add an address (they stay a guest) and the request goes out in the same step.
  */
 function RequestControls({ billId, statementId, name, userId, email, isGuest }: { billId: string; statementId: string; name: string; userId: string; email: string | null; isGuest: boolean }) {
-  const [sent, sendAction, sending] = useActionState<RequestState, FormData>(guardAction(sendRequestAction), {});
   const [added, addAction, adding] = useActionState<RequestState, FormData>(guardAction(addGuestEmailAction), {});
-  const result = added.message || added.error ? added : sent;
 
   return (
-    <div className="flex w-full flex-col gap-2">
+    <>
       {email ? (
-        <form action={sendAction}>
-          <input type="hidden" name="statementId" value={statementId} />
-          <Button type="submit" size="sm" variant="secondary" disabled={sending}>
-            <Mail data-icon="inline-start" />
-            {sending ? "Sending…" : "Email request"}
-            <span className="sr-only"> to {name}</span>
-          </Button>
-        </form>
+        <RemindForm action={remindStatementAction} field={{ name: "statementId", value: statementId }}>
+          Email reminder<span className="sr-only"> to {name}</span>
+        </RemindForm>
       ) : isGuest ? (
-        <details className="[&[open]>summary]:mb-2">
+        <details className="w-full [&[open]>summary]:mb-2">
           <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold underline underline-offset-4">
             <Mail className="size-4" aria-hidden="true" /> Add their email to send this by email
             <span className="sr-only"> for {name}</span>
@@ -126,15 +102,15 @@ function RequestControls({ billId, statementId, name, userId, email, isGuest }: 
           </form>
         </details>
       ) : null}
-      <div role="status" aria-live="polite" className="text-sm font-semibold empty:hidden">
-        {result.message ?? null}
+      <div role="status" aria-live="polite" className="w-full text-sm font-semibold empty:hidden">
+        {added.message ?? null}
       </div>
-      {result.error ? (
-        <p role="alert" className="text-sm font-semibold text-destructive">
-          {result.error}
+      {added.error ? (
+        <p role="alert" className="w-full text-sm font-semibold text-destructive">
+          {added.error}
         </p>
       ) : null}
-    </div>
+    </>
   );
 }
 

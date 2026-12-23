@@ -7,11 +7,11 @@ import type { SplitIssue } from "@/lib/split";
 import { actionFailure } from "@/server/action-failure";
 import { requireAdmin } from "@/server/auth/session";
 import { cancelBill, createBill, type CreateBillResult } from "@/server/bills";
-import { sendPaymentRequest } from "@/server/bills/request";
 import { getDb } from "@/server/db/client";
 import { kickEmailQueue } from "@/server/email/worker";
 import { parseMethodIds } from "@/server/payments/form-data";
 import { addGuest, setGuestEmail } from "@/server/members/guests";
+import { remindStatement } from "@/server/reminders/remind";
 import { rotateShareLink } from "@/server/share/token";
 import { BILL_FIELD_ERRORS } from "@/server/bills/field-errors";
 
@@ -145,22 +145,6 @@ export interface RequestState {
   message?: string;
 }
 
-const REQUEST_ERRORS = {
-  FORBIDDEN: "Only an admin can send a payment request.",
-  NOT_FOUND: "That share no longer exists.",
-  NOT_OWED: "That share is already settled, so there is nothing to ask for.",
-  NO_EMAIL: "They don't have an email yet. Add one, or copy their link instead.",
-} as const;
-
-/** Emails one person their share (and how to pay) right now, instead of waiting for the daily reminders. */
-export async function sendRequestAction(_prev: RequestState, formData: FormData): Promise<RequestState> {
-  const admin = await requireAdmin();
-  const result = sendPaymentRequest(getDb(), { statementId: String(formData.get("statementId") ?? ""), actorId: admin.id });
-  if (!result.ok) return { error: REQUEST_ERRORS[result.error] };
-  kickEmailQueue();
-  return { message: `Emailed to ${result.email}.` };
-}
-
 /** Gives a guest an email (they stay a guest) and emails them their share straight away. */
 export async function addGuestEmailAction(_prev: RequestState, formData: FormData): Promise<RequestState> {
   const admin = await requireAdmin();
@@ -171,9 +155,9 @@ export async function addGuestEmailAction(_prev: RequestState, formData: FormDat
   }
   revalidatePath("/admin/members");
   revalidatePath(`/admin/ambag/${String(formData.get("billId") ?? "")}`);
-  const sent = sendPaymentRequest(db, { statementId: String(formData.get("statementId") ?? ""), actorId: admin.id });
-  if (!sent.ok) return { message: "Email saved." };
+  revalidatePath("/admin/statements");
+  const sent = remindStatement(db, { statementId: String(formData.get("statementId") ?? ""), actorId: admin.id });
+  if (!sent.ok || sent.people[0].outcome !== "SENT") return { message: "Email saved." };
   kickEmailQueue();
-  return { message: `Saved, and emailed to ${sent.email}.` };
+  return { message: `Saved, and emailed to ${sent.people[0].email}.` };
 }
-

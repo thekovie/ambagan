@@ -209,6 +209,9 @@ export const statements = sqliteTable(
     billId: text("bill_id").references(() => bills.id, { onDelete: "restrict" }),
     /** Bumped to retire a private share link; part of what the link's signature covers. */
     linkVersion: integer("link_version").notNull().default(0),
+    /** When an email asking for this money was last accepted by the mail server, and when a message about it was last copied or shared. */
+    lastEmailedAt: integer("last_emailed_at", { mode: "timestamp_ms" }),
+    lastMessagedAt: integer("last_messaged_at", { mode: "timestamp_ms" }),
     createdAt: createdAt(),
   },
   (t) => [

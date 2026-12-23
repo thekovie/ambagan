@@ -63,7 +63,7 @@ function statementPayload(statement: Statement, amountMinor: number) {
 }
 
 /** `statementPayload` for what is still owed: a partly paid statement also names the full amount. */
-function owedPayload(statement: Statement) {
+export function owedPayload(statement: Statement) {
   const partly = statement.outstandingMinor < statement.amountMinor;
   return {
     ...statementPayload(statement, statement.outstandingMinor),
@@ -194,8 +194,15 @@ export function queueTestEmail(db: Db, to: Recipient, now: Date): string {
   return queued.id;
 }
 
+/** One email for several statements. Only their ids are queued: lines, amounts and links are read when it is sent. */
+export function notifyReminder(db: Db, args: { userId: string; statementIds: string[]; dedupeKey: string; now: Date }): boolean {
+  const member = activeUser(db, args.userId);
+  if (!member) return false;
+  return queueFor(db, "REMINDER", member, () => ({ statementIds: args.statementIds.join(",") }), args.dedupeKey, null, args.now);
+}
+
 /**
- * A statement notice from the daily job: new statement or a reminder. `dedupeKey` says which occurrence this is,
+ * A statement notice (from the daily job, an edit or a manual reminder): new statement or a reminder. `dedupeKey` says which occurrence this is,
  * so running the job twice in a day never sends it twice. Deactivated members are skipped. Returns whether a new
  * message was queued.
  */

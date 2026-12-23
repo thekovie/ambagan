@@ -1,7 +1,7 @@
 /** One row per wallet or bank whose receipts we recognise. */
 export interface ProviderRule {
   code: "GCASH" | "MAYA" | "MARIBANK" | "GOTYME" | "BPI" | "BDO" | "UNIONBANK" | "RCBC" | "METROBANK" | "LANDBANK";
-  /** As listed in the payment form's "Paid from". */
+  /** As listed in the payment form's "Paid using". */
   app: string;
   alias: RegExp;
   /** Set only when a published source says the reference is this many digits (docs/ocr.md). */

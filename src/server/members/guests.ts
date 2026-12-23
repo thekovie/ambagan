@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { isPlaceholderEmail, placeholderEmail } from "@/lib/guest";
 import { cleanDisplayName } from "@/lib/names";
@@ -7,7 +7,7 @@ import { normalizeEmail } from "@/server/auth/access";
 import { createInvitation } from "@/server/auth/invitations";
 import { isActiveAdmin } from "@/server/bills/create";
 import type { Db } from "@/server/db/client";
-import { users } from "@/server/db/schema";
+import { statements, users } from "@/server/db/schema";
 
 type UserRow = typeof users.$inferSelect;
 
@@ -69,6 +69,13 @@ export function setGuestEmail(db: Db, input: { userId: string; email: string; ac
     if (owner && owner.id !== guest.id) return { ok: false, error: "EMAIL_TAKEN" };
 
     const user = t.update(users).set({ email }).where(eq(users.id, guest.id)).returning().get();
+    // A corrected address hasn't been emailed, so it must not wait out the old one's reminder.
+    if (email !== guest.email) {
+      t.update(statements)
+        .set({ lastEmailedAt: null })
+        .where(and(eq(statements.userId, guest.id), inArray(statements.status, ["UNPAID", "OVERDUE", "UNDER_VERIFICATION"])))
+        .run();
+    }
     recordAudit(t, { actorId: input.actorId, action: "guest.email_set", entityType: "user", entityId: user.id });
     return { ok: true, user };
   }, { behavior: "immediate" });

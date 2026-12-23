@@ -71,7 +71,8 @@ describe("tokens that are not what they seem", () => {
     }
   });
 
-  it("still work exactly at the end of the grace period and not a millisecond after", () => {
+  it("still work exactly at the end of the grace period after settlement and not a millisecond after", () => {
+    db.update(s.statements).set({ status: "PAID", outstandingMinor: 0 }).run();
     const [id] = token.split(".");
     const statement = db.select().from(s.statements).all().find((st) => st.id === id)!;
     const end = statement.dueAt.getTime() + 90 * 24 * 60 * 60 * 1000;

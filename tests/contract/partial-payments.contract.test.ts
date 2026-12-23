@@ -1519,8 +1519,10 @@ describe("queued reminders and requests", () => {
   it("REM-03 Email request for a partly paid statement says what is left of the total", async () => {
     const x = of(ana).id;
     await recordOk(x, { amount: "100", rest: "OWED" });
+    // The bill's own "ready" email has left: while one is still queued, a second is refused.
+    db.update(s.emailLogs).set({ status: "SENT" }).run();
     const m = mails().length;
-    expect((await run("request", billActions.sendRequestAction as never, { statementId: x })).error).toBeUndefined();
+    expect((await run("request", stmtActions.remindStatementAction as never, { statementId: x })).error).toBeUndefined();
     const sent = mails().slice(m);
     expect(sent).toHaveLength(1);
     const text = (await render(sent[0])).text;

@@ -32,6 +32,7 @@ After deploying, open **Admin → Emails** and press **Send me a test email**. I
 |---|---|---|
 | `SOA_GENERATED` | member | a new statement is issued (the daily job, see billing.md) |
 | `DUE_TOMORROW`, `DUE_TODAY`, `OVERDUE` | member | reminders, never for paid or under-verification statements (the daily job, see billing.md) |
+| `REMINDER` | member | everything one person still owes, in one email: sent by hand, or by the daily job when two or more reminders fall on the same morning |
 | `PAYMENT_RECEIVED` | member | they reported a payment |
 | `ADMIN_VERIFY_REQUEST` | every active admin | a payment needs checking |
 | `PAYMENT_APPROVED`, `PAYMENT_DECLINED` | member | the admin decided or recorded a payment (says what is still due or was waived; a decline includes the reason) |
@@ -41,7 +42,7 @@ After deploying, open **Admin → Emails** and press **Send me a test email**. I
 | `TEST` | the admin | the test button |
 | `LOGIN`, `INVITATION` | the person | sent **directly**, see below |
 
-Deactivated members are not emailed. Whether a message is still worth sending is checked **twice**: when it is queued, and again right before it is sent, because it may have waited out an SMTP outage. If the statement has been paid, put under verification or cancelled meanwhile, or the balance has changed, a reminder is not sent; a confirmation for a payment undone meanwhile is not sent; if the member was deactivated, nothing is sent; a "please verify" for a payment that has since been decided is not sent. Such messages end as **Skipped** (never retried) and show on the Emails page with the reason. Payment notifications are written to the queue **inside the same database transaction** as the payment change: if the change rolls back there is no email, and if the mail server is down the change still stands.
+Deactivated members are not emailed. Whether a message is still worth sending is checked **twice**: when it is queued, and again right before it is sent, because it may have waited out an SMTP outage. If the statement has been paid, put under verification or cancelled meanwhile, or the balance has changed, a reminder is not sent; a confirmation for a payment undone meanwhile is not sent; if the member was deactivated or their address has changed, nothing is sent; a combined reminder drops the lines settled meanwhile and is skipped when none are left; a "please verify" for a payment that has since been decided is not sent. Such messages end as **Skipped** (never retried) and show on the Emails page with the reason. Payment notifications are written to the queue **inside the same database transaction** as the payment change: if the change rolls back there is no email, and if the mail server is down the change still stands.
 
 ## The queue
 
@@ -54,7 +55,10 @@ Deactivated members are not emailed. Whether a message is still worth sending is
 - **Retries:** up to 5 attempts in total, waiting 1 min, 5 min, 30 min and 2 h between them. The last error (truncated to 500 characters) is kept on the row.
 - **SENT means accepted by your SMTP server.** Email gives no delivery receipts, so ambagan never says "delivered".
 - **Payload:** the template inputs are stored as pre-formatted strings (`"₱75.50"`, `"October 2026"`) plus an app-relative link; the message is rendered when it is sent, and links are built from `APP_URL`. No receipt data, OCR text or secrets are ever in a payload.
-- **Resend:** from the admin page, a sent or failed notification can be queued again as a new row; the original stays as history.
+- **Resend:** from the admin page, a sent or failed notification can be queued again as a new row, to the person's current address; the original stays as history.
+- **Combined reminders:** a `REMINDER` row stores only statement ids. Lines, amounts and a guest's private links are made as it is sent, from what is still owed (`email/reminder.ts`).
+- **Last emailed:** the "asking" types (`ASKING_EMAIL_TYPES`: new statement, due tomorrow, due today, overdue, updated, reminder) set `statement.last_emailed_at` in the same transaction that marks the row `SENT`, only for the statements the message listed, and only if the row's address is still theirs. Failed and skipped sends set nothing.
+- **Reminding by hand** (`reminders/remind.ts`, admin only): 24 hours must pass per statement after the last asking email, and a statement with one still queued to the current address is "on its way". If everything a person owes is waiting, nothing is sent; otherwise one email lists all of it. The daily job and Resend ignore the wait. Changing a guest's address clears `last_emailed_at` on their open statements.
 - **Send waiting emails now:** makes retry-waiting messages due immediately and sends everything, handy right after fixing SMTP settings.
 
 ## Sign-in and invitation mail

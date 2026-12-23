@@ -73,6 +73,12 @@ describe("skipReason: reminders are re-checked when they are about to be sent", 
   });
 });
 
+describe("skipReason: combined reminders", () => {
+  it("skips a row with nothing listed (an erased person) instead of throwing", () => {
+    expect(skipReason(db, queued("REMINDER", { statementId: null }))).toMatch(/nothing on this reminder/i);
+  });
+});
+
 describe("skipReason: other notifications", () => {
   it("an admin's verification request is skipped once the payment is no longer waiting", () => {
     setStatus("UNDER_VERIFICATION");

@@ -72,7 +72,7 @@ export function Sticker({
           <span className="mx-2 opacity-80" aria-hidden="true">
             /
           </span>
-          <span className="font-mono text-[0.8rem] tracking-tight">{reference}</span>
+          <span className="font-mono text-[0.8rem] tracking-tight whitespace-nowrap">{reference}</span>
         </p>
         {/* Keep actions clear of the peeled corner. */}
         {children ? (

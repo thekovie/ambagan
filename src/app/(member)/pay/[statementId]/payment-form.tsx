@@ -13,21 +13,15 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMinor, parsePesosToMinor } from "@/lib/money";
 import { formatDateTime, MAX_PAST_PAYMENT_DAYS } from "@/lib/dates";
+import { keepValues } from "@/lib/keep-values";
 import { useFocusFirstError } from "@/lib/use-focus-first-error";
 import { applyReceipt, clearScanned, type DetectedField, type PaymentFields } from "@/lib/ocr/apply";
 import type { ParsedReceipt } from "@/lib/ocr/parse";
 import { normalizeReference } from "@/lib/reference";
 import { guardAction } from "@/lib/stale-action";
-import { cn } from "@/lib/utils";
 import { manilaDateKey } from "@/server/billing/period";
 import type { EditStatus } from "@/server/bills";
 import type { PaymentFormState } from "@/server/payments/form-data";
-
-export interface MethodOption {
-  id: string;
-  label: string;
-  accountName: string | null;
-}
 
 /** Reports the payment. Members and private-link holders pass their own (the link one ignores the statement id). */
 export type PaymentFormAction = (prev: PaymentFormState, formData: FormData) => Promise<PaymentFormState>;
@@ -35,9 +29,16 @@ export type PaymentFormAction = (prev: PaymentFormState, formData: FormData) => 
 interface PaymentFormProps {
   action: PaymentFormAction;
   statementId: string;
+  /** A UUID from the server (browsers on plain http can't make one): the saved payment's id. */
+  submissionId: string;
   currency: string;
   outstandingMinor: number;
-  methods: MethodOption[];
+  /** The method picked in step 1. */
+  destination: { id: string; label: string };
+  /** Moves focus back to the picker; absent when there is only one method. */
+  onChangeDestination?: () => void;
+  /** Set when the method picked earlier has since been switched off. */
+  goneNote: string | null;
   /** "YYYY-MM-DDTHH:mm" in Manila time. */
   defaultDate: string;
   /** Where to look to see whether a report that threw actually went through: the member's History, or a reload on the private link. */
@@ -84,19 +85,16 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   ) : null;
 }
 
-const CHECK_LINE = {
-  history: "Check History before sending again.",
-  reload: "Reload this page to see whether it went through before sending again.",
-} as const;
-
-export function PaymentForm({ action: submit, statementId, currency, outstandingMinor, methods, defaultDate, uncertain, edit, statusUrl }: PaymentFormProps) {
+export function PaymentForm({ action: submit, statementId, submissionId, currency, outstandingMinor, destination, onChangeDestination, goneNote, defaultDate, uncertain, edit, statusUrl }: PaymentFormProps) {
   // A thrown action would unmount the form into the error boundary and lose every field, and the payment may have been
   // saved: keep the form and say the outcome is unknown. A redirect() (the success path) must still navigate.
   const guarded = guardAction<PaymentFormState>(submit, () => ({
-    error: `We couldn't confirm your payment was sent. Your details are still here. ${CHECK_LINE[uncertain]}`,
+    error: "We couldn't confirm it was sent. Your details are still here. Send again: it won't be recorded twice.",
     ...(uncertain === "history" ? { showHistoryLink: true as const } : {}),
   }));
   const [state, action, pending] = useActionState<PaymentFormState, FormData>(guarded, {});
+  // Kept from the first render, so a refresh can't give a retry a new id.
+  const [sendId] = useState(submissionId);
   const formRef = useFocusFirstError(state);
   const uid = useId();
   const id = (field: string) => `${uid}-${field}`;
@@ -110,7 +108,7 @@ export function PaymentForm({ action: submit, statementId, currency, outstanding
 
   // Controlled so a receipt scan can fill the fields, and so nothing typed is lost after an error.
   const blank: PaymentFields = {
-    destination: methods[0]?.id ?? "",
+    destination: destination.id,
     app: APPS[0],
     appOther: "",
     amount: (outstandingMinor / 100).toFixed(2),
@@ -210,16 +208,49 @@ export function PaymentForm({ action: submit, statementId, currency, outstanding
     refusalRef.current?.focus({ preventScroll: true });
     refusalRef.current?.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
   }, [state.fresh]);
-  if (fields.destination && !methods.some((m) => m.id === fields.destination)) setFields((c) => ({ ...c, destination: methods[0]?.id ?? "" }));
+  // The server says the picked method is off: fetch the page again, and step 1 picks another and says so.
+  useEffect(() => {
+    if (state.methodGone) router.refresh();
+  }, [state, router]);
   const revision = refusal?.revision ?? editing.revision;
   const typedMinor = parsePesosToMinor(fields.amount);
   const shownMinor = freshMinor;
   const amountDiffers = typedMinor !== null && typedMinor !== shownMinor;
 
   return (
-    <form ref={formRef} action={action} className="flex flex-col gap-7">
+    <form
+      ref={formRef}
+      action={action}
+      // Without this React resets the radios and selects after an error, while the state still shows the pick.
+      onSubmit={keepValues((formData) => {
+        if (!pending) action(formData);
+      })}
+      className="flex flex-col gap-7"
+    >
       <input type="hidden" name="statementId" value={statementId} />
+      <input type="hidden" name="submissionId" value={sendId} />
       <input type="hidden" name="expectedRevision" value={revision} />
+
+      <div className="flex flex-col gap-1">
+        <input type="hidden" name="destinationMethodId" value={destination.id} />
+        <p className="flex min-h-11 flex-wrap items-center gap-x-2 font-semibold">
+          <span>Sent to {destination.label}</span>
+          {onChangeDestination ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <button type="button" onClick={onChangeDestination} className="min-h-11 min-w-11 cursor-pointer font-semibold underline underline-offset-4">
+                Change<span className="sr-only"> where you sent it</span>
+              </button>
+            </>
+          ) : null}
+        </p>
+        {goneNote ? (
+          <p role="alert" className="text-sm font-semibold text-destructive">
+            {goneNote}
+          </p>
+        ) : null}
+        <FieldError id={`${id("destinationMethodId")}-error`} message={errors.destinationMethodId} />
+      </div>
 
       <ReceiptScanner
         onDetected={(parsed, row) => setIncoming({ parsed, row })}
@@ -227,38 +258,6 @@ export function PaymentForm({ action: submit, statementId, currency, outstanding
         offeredReference={unsureReference ?? null}
         onUseReference={take("reference")}
       />
-
-      {methods.length === 1 ? (
-        // Only one place to pay: nothing to choose, so nothing to ask.
-        <input type="hidden" name="destinationMethodId" value={methods[0].id} />
-      ) : (
-        <fieldset className="flex flex-col gap-3" aria-describedby={describe("destinationMethodId")}>
-          <legend className="mb-1 text-sm font-semibold">Where did you send it?</legend>
-          {methods.map((method) => (
-            <label
-              key={method.id}
-              className={cn(
-                "flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border-2 px-4 py-3 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/40",
-                fields.destination === method.id ? "border-foreground bg-secondary" : "border-input",
-              )}
-            >
-              <input
-                type="radio"
-                name="destinationMethodId"
-                value={method.id}
-                checked={fields.destination === method.id}
-                onChange={set("destination")}
-                className="size-5 accent-candy"
-              />
-              <span>
-                <span className="block font-bold">{method.label}</span>
-                {method.accountName ? <span className="block text-sm text-muted-foreground">{method.accountName}</span> : null}
-              </span>
-            </label>
-          ))}
-          <FieldError id={`${id("destinationMethodId")}-error`} message={errors.destinationMethodId} />
-        </fieldset>
-      )}
 
       <div className="grid gap-5 sm:grid-cols-2">
         <div className="flex flex-col gap-2 sm:col-span-2">
@@ -282,7 +281,7 @@ export function PaymentForm({ action: submit, statementId, currency, outstanding
         </div>
 
         <div className="flex flex-col gap-2">
-          <Label htmlFor={id("app")}>Paid from</Label>
+          <Label htmlFor={id("app")}>Paid using</Label>
           <NativeSelect
             id={id("app")}
             name="sendingAppChoice"
@@ -391,7 +390,7 @@ export function PaymentForm({ action: submit, statementId, currency, outstanding
         </details>
       </div>
 
-      {state.error && (!state.fresh || refusal) ? (
+      {state.error && (!state.fresh || refusal) && (!state.methodGone || state.methodGone === destination.id) ? (
         <p ref={refusalRef} tabIndex={-1} role="alert" className="text-sm font-semibold text-destructive outline-none">
           {state.error}
           {state.showHistoryLink ? (

@@ -1,8 +1,10 @@
 import "server-only";
 import { getEnv } from "@/env";
+import { ASKING_EMAIL_TYPES } from "@/lib/enums";
 import { getDb } from "@/server/db/client";
 import { NOTIFICATION_TYPES, type NotificationPayload, type NotificationType } from "./notification-copy";
 import { renderNotification } from "./notification-email";
+import { reminderMail } from "./reminder";
 import { processQueue, type DeliverOutcome, type ProcessResult, type QueuedEmail } from "./queue";
 import { skipReason } from "./relevance";
 import { resolveShareLink } from "@/server/share/email-link";
@@ -16,9 +18,17 @@ async function deliver(email: QueuedEmail): Promise<DeliverOutcome> {
   const reason = skipReason(getDb(), email);
   if (reason) return { skip: reason };
   if (!isNotification(email.type)) throw new Error(`${email.type} mail is not sent from the queue`);
-  const payload = resolveShareLink(getDb(), JSON.parse(email.payload) as NotificationPayload, email.statementId);
+  const asks = (ASKING_EMAIL_TYPES as readonly string[]).includes(email.type);
+  const { payload, listed } =
+    email.type === "REMINDER"
+      ? reminderMail(getDb(), email)
+      : {
+          payload: resolveShareLink(getDb(), JSON.parse(email.payload) as NotificationPayload, email.statementId),
+          listed: asks && email.statementId ? [email.statementId] : [],
+        };
   const { html, text } = await renderNotification(email.type, payload, getEnv().APP_URL);
   await sendMail({ to: email.toEmail, subject: email.subject, html, text });
+  return { listed };
 }
 
 let running: Promise<ProcessResult> | undefined;

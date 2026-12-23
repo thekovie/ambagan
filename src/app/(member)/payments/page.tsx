@@ -80,11 +80,16 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
                       <>
                         {" "}
                         <Link href={`/pay/${row.statementId}`} className="underline underline-offset-4">
-                          Report it again
+                          Resubmit payment
                         </Link>
                       </>
                     ) : null}
                   </p>
+                ) : null}
+                {row.status === "APPROVED" && row.amountMinor > 0 ? (
+                  <Link href={`/payments/${row.id}`} prefetch={false} className="inline-flex min-h-11 items-center self-start text-sm font-semibold underline underline-offset-4">
+                    Payment acknowledgment<span className="sr-only"> for {formatMinor(row.amountMinor, row.currency)}</span>
+                  </Link>
                 ) : null}
               </li>
             ))}

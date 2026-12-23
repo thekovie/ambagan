@@ -1,10 +1,11 @@
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
+import { ASKING_EMAIL_TYPES } from "@/lib/enums";
 import { formatMinor } from "@/lib/money";
 import type { Db } from "@/server/db/client";
 import { payments, statements, users } from "@/server/db/schema";
-import type { QueuedEmail } from "./queue";
+import { reminderStatementIds, type QueuedEmail } from "./queue";
 
-const REMINDERS = ["SOA_GENERATED", "DUE_TOMORROW", "DUE_TODAY", "OVERDUE", "BILL_UPDATED"];
+const REMINDERS: readonly string[] = ASKING_EMAIL_TYPES;
 const DIRECT_OR_TEST = ["TEST", "LOGIN", "INVITATION"];
 
 /** The amount the queued message quotes; undefined for a row that has none (or an unreadable payload). */
@@ -16,11 +17,22 @@ function queuedAmount(payload: string): string | undefined {
   }
 }
 
+/** What a REMINDER row lists that is still theirs and still owed, read now. */
+export function owedOnReminder(db: Db, email: QueuedEmail) {
+  const ids = reminderStatementIds(email.payload);
+  if (ids.length === 0 || !email.userId) return [];
+  return db
+    .select()
+    .from(statements)
+    .where(and(inArray(statements.id, ids), eq(statements.userId, email.userId), inArray(statements.status, ["UNPAID", "OVERDUE"])))
+    .all();
+}
+
 /**
  * Messages can wait in the queue for hours (an SMTP outage, a retry delay), and the world moves on meanwhile.
  * This is asked right before sending: it returns why the message is no longer worth sending, or null to send it.
  *
- * - The recipient has been deactivated since it was queued: never email them.
+ * - The recipient has been deactivated since it was queued, or their address has changed: never email them.
  * - A reminder whose statement has been paid, put under verification or cancelled since, or whose balance is no longer
  *   the amount it quotes: don't nag.
  * - A confirmation whose payment has been undone since.
@@ -31,9 +43,13 @@ export function skipReason(db: Db, email: QueuedEmail): string | null {
   if (DIRECT_OR_TEST.includes(email.type)) return null;
 
   if (email.userId) {
-    const recipient = db.select({ isActive: users.isActive }).from(users).where(eq(users.id, email.userId)).get();
+    const recipient = db.select({ isActive: users.isActive, email: users.email }).from(users).where(eq(users.id, email.userId)).get();
     if (recipient && !recipient.isActive) return "The recipient has been deactivated";
+    if (recipient && recipient.email !== email.toEmail) return "Their email address has changed";
   }
+
+  // A combined reminder has no single statement: it must not reach the checks below.
+  if (email.type === "REMINDER") return owedOnReminder(db, email).length > 0 ? null : "Nothing on this reminder is still owed";
 
   if (email.type === "PAYMENT_APPROVED") {
     // The dedupe key names the payment ("PAYMENT_APPROVED:<id>", plus a suffix on a resend).

@@ -5,6 +5,7 @@ import type { StatementStatus } from "@/lib/enums";
 import { effectiveStatus } from "@/lib/statement-view";
 import type { Db } from "@/server/db/client";
 import { bills, statements, users } from "@/server/db/schema";
+import { statementsOnTheWay } from "@/server/email/queue";
 import { noPayments, paymentSummaries, type PaymentSummary } from "@/server/payments/received";
 
 type Bill = typeof bills.$inferSelect;
@@ -71,6 +72,8 @@ export interface BillDetailRow extends StatementRow, PaymentSummary {
   isGuest: boolean;
   /** What the person sees: an unpaid statement past its due day reads as overdue. */
   status: StatementStatus;
+  /** An email asking for this share is queued to their current address. */
+  emailOnTheWay: boolean;
 }
 
 export interface BillDetail {
@@ -91,9 +94,11 @@ export function getBillDetail(db: Db, billId: string, now = new Date()): BillDet
     .where(eq(statements.billId, billId))
     .all();
   const summaries = paymentSummaries(db, found.map((row) => row.statement.id));
+  const onTheWay = statementsOnTheWay(db);
   const rows = found
     .map(({ statement, name, email, isGuest }) => ({
       ...statement,
+      emailOnTheWay: onTheWay.has(statement.id),
       memberName: name?.trim() || email,
       memberEmail: email,
       isGuest,

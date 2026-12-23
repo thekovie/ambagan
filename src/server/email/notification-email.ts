@@ -15,6 +15,7 @@ const MOOD: Record<NotificationType, { tone: Tone; badge: string }> = {
   ADMIN_DUPLICATE_ATTEMPT: { tone: "rose", badge: "👀 Same reference twice" },
   PAYMENT_DETAILS_CHANGED: { tone: "peach", badge: "💳 Details changed" },
   BILL_UPDATED: { tone: "sky", badge: "✏️ Ambag updated" },
+  REMINDER: { tone: "butter", badge: "🔔 Reminder" },
   TEST: { tone: "mint", badge: "🎉 It works" },
 };
 
@@ -38,6 +39,7 @@ export async function renderNotification(
     paragraphs: copy.body,
     facts: copy.facts,
     cta: copy.cta ? { label: copy.cta.label, url: `${appUrl}${copy.cta.path}` } : undefined,
+    links: copy.links?.map((link) => ({ label: link.label, url: `${appUrl}${link.path}` })),
     footnote: "You're getting this because you're part of the ambagan group.",
   });
 }

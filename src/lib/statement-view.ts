@@ -32,7 +32,7 @@ export function statementDateLabel(st: Pick<StatementLike, "status" | "dueAt" | 
     case "OVERDUE":
       return `Was due ${formatDate(st.dueAt)}`;
     case "UNDER_VERIFICATION":
-      return "Awaiting verification";
+      return "Awaiting confirmation";
     case "PAID":
       return "Settled";
     case "CANCELLED":

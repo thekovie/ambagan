@@ -10,6 +10,8 @@ export interface PaymentFormState {
   fresh?: { revision: number; amountMinor: number };
   /** Offer a link to the member's History: the payment may already be in. */
   showHistoryLink?: true;
+  /** The id of a method that has been switched off: the form fetches the page again. */
+  methodGone?: string;
 }
 
 const OTHER = "Other";
@@ -22,6 +24,7 @@ export const PAYMENT_ERRORS = {
   INVALID_DESTINATION: "That payment method isn't available. Pick another one.",
   DUPLICATE_REFERENCE:
     "That reference number has already been reported. Check the number on your receipt, or ask the admin if you think this is a mistake.",
+  ALREADY_RECEIVED: "Your first report already arrived.",
 } as const;
 
 /** The refusal for a form opened before the admin changed the amount. */
@@ -32,6 +35,7 @@ export const changedState = (outstandingMinor: number, revision: number): Paymen
 
 /** The message for a refused report. NOT_PAYABLE also fires for a statement just paid, so it says where to look. */
 export function refusalMessage(error: keyof typeof PAYMENT_ERRORS, surface: "history" | "reload"): string {
+  if (error === "ALREADY_RECEIVED") return `${PAYMENT_ERRORS[error]} ${surface === "history" ? "Check History." : "Reload this page."}`;
   if (error !== "NOT_PAYABLE") return PAYMENT_ERRORS[error];
   const hint = surface === "history" ? "If you just sent a payment, check History." : "If you just sent a payment, reload this page.";
   return `${PAYMENT_ERRORS.NOT_PAYABLE} ${hint}`;
@@ -54,6 +58,7 @@ export function parsePaymentFormData(formData: FormData): { ok: true; value: Pay
   const sendingApp = choice === OTHER ? String(formData.get("sendingAppOther") ?? "") : choice;
 
   const parsed = parsePaymentForm({
+    submissionId: formData.get("submissionId") ?? undefined,
     statementId: formData.get("statementId"),
     destinationMethodId: formData.get("destinationMethodId"),
     sendingApp,
@@ -72,7 +77,8 @@ export function parsePaymentFormData(formData: FormData): { ok: true; value: Pay
     errors.sendingAppOther = errors.sendingApp;
     delete errors.sendingApp; // one message, not two alerts
   }
-  return { ok: false, state: { errors } };
+  // A hidden field has nowhere to show its message.
+  return { ok: false, state: { errors, ...(errors.submissionId ? { error: errors.submissionId } : {}) } };
 }
 
 /** The methods a form's picker had ticked (a JSON array in one field), or undefined when the form didn't send any. */

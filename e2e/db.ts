@@ -62,3 +62,14 @@ export function startBillingThisMonth(email: string): void {
     db.close();
   }
 }
+
+/** Test-only: forgets when a person was last emailed, so the 24 hour wait between manual reminders is over. */
+export function endReminderWait(email: string): void {
+  const db = new Database(DB_FILE);
+  try {
+    db.pragma("busy_timeout = 5000");
+    db.prepare("UPDATE statement SET last_emailed_at = NULL WHERE user_id = (SELECT id FROM user WHERE email = ?)").run(email);
+  } finally {
+    db.close();
+  }
+}

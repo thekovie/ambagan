@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { entryLine, reversedNotice } from "@/lib/payment-entry";
+import { entryLine, paymentNotice, reversedNotice } from "@/lib/payment-entry";
 import { isPartlyPaid, owedWithout, receivedLine } from "@/lib/settlement";
 import { shownStatus, stickerProps, type StatementLike } from "@/lib/statement-view";
 
@@ -70,5 +70,45 @@ describe("payment rows in words", () => {
     expect(reversedNotice({ status: "REVERSED", amountMinor: 0, reversalReason: "Mistake" })).toBe("The admin undid a waiver: Mistake.");
     expect(reversedNotice({ status: "APPROVED", amountMinor: 30000, reversalReason: null })).toBeNull();
     expect(reversedNotice(null)).toBeNull();
+  });
+});
+
+describe("paymentNotice", () => {
+  const latest = { status: "PENDING", amountMinor: 30000, declineReason: null, reversalReason: null, submittedAt: new Date("2026-12-20T04:00:00Z") };
+  const input = { status: "UNPAID" as const, latest, receivedMinor: 0, outstandingMinor: 20000, currency: "PHP" };
+
+  it("says a report is waiting", () => {
+    expect(paymentNotice({ ...input, status: "UNDER_VERIFICATION" })).toEqual({
+      tone: "wait",
+      text: "You reported ₱300.00 on Dec 20. The admin will check that the money arrived.",
+    });
+  });
+
+  it("gives the reason for a decline, once, with the way to send it again", () => {
+    const declined = { ...latest, status: "DECLINED", amountMinor: 29900, declineReason: "I can't see it." };
+    expect(paymentNotice({ ...input, status: "OVERDUE", latest: declined })).toEqual({
+      tone: "warn",
+      text: "Your ₱299.00 report was declined: I can't see it.",
+      next: "resubmit",
+    });
+  });
+
+  it("says what was confirmed and what is left, but never ₱0.00 confirmed after a waiver", () => {
+    const approved = { ...latest, status: "APPROVED" };
+    expect(paymentNotice({ ...input, latest: approved, receivedMinor: 30000 })).toEqual({
+      tone: "done",
+      text: "₱300.00 confirmed. ₱200.00 left.",
+      next: "acknowledgment",
+    });
+    expect(paymentNotice({ ...input, latest: { ...approved, amountMinor: 0 } })).toBeNull();
+  });
+
+  it("thanks a settled share, repeats a reversal, and says nothing otherwise", () => {
+    expect(paymentNotice({ ...input, status: "PAID" })?.text).toBe("All settled. Thank you for chipping in!");
+    const reversed = { ...latest, status: "REVERSED", reversalReason: "Bounced" };
+    expect(paymentNotice({ ...input, latest: reversed })).toEqual({ tone: "warn", text: "The admin reversed your last payment: Bounced.", next: "resubmit" });
+    expect(paymentNotice({ ...input, latest: { ...reversed, amountMinor: 0 } })?.next).toBeUndefined();
+    expect(paymentNotice({ ...input, latest: null })).toBeNull();
+    expect(paymentNotice({ ...input, status: "CANCELLED" })).toBeNull();
   });
 });

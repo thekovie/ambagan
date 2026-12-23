@@ -28,7 +28,7 @@ SQLite (via `better-sqlite3`) with Drizzle ORM, one file on the `/data` volume. 
 
 - `subscription` (a plan): `name`, `ref_prefix` (unique), `fee_minor`, `currency`, `issue_day`, `due_day`, `payment_instructions`, `is_active`, and the late-penalty rule (`penalty_minor`, `penalty_every_days`, `penalty_cap_minor`, `penalty_since`). Seeded with Spotify, PHP 50.00, issue day 1, due day 10.
 - `membership`: member in a plan, `start_period`, `is_active`. Unique per member and plan.
-- `statement`: one per member, plan and period. Snapshots `subscription_name`, `amount_minor`, `currency`; `penalty_minor` (the part of `amount_minor` that is late fees carried over), `outstanding_minor`, `issued_at`, `due_at`, `status` (`UNPAID`, `UNDER_VERIFICATION`, `PAID`, `OVERDUE`, `CANCELLED`), cancellation fields, and a unique `reference` such as `SPOT-202610-K4M2Q8`.
+- `statement`: one per member, plan and period. Snapshots `subscription_name`, `amount_minor`, `currency`; `penalty_minor` (the part of `amount_minor` that is late fees carried over), `outstanding_minor`, `issued_at`, `due_at`, `status` (`UNPAID`, `UNDER_VERIFICATION`, `PAID`, `OVERDUE`, `CANCELLED`), cancellation fields, `last_emailed_at` and `last_messaged_at` (when this money was last asked for by email, or by a copied or shared message), and a unique `reference` such as `SPOT-202610-K4M2Q8`.
 - `penalty`: the late penalty of one monthly statement (unique `statement_id`): `amount_minor`, `late_days`, `applied_to_statement_id` (the later statement that carries it; null while it is still building up), `waived_at`. See [billing.md](billing.md).
 
 **Payments**
@@ -66,5 +66,7 @@ Tests open an in-memory database and apply the same migrations (`tests/helpers/d
 ## Looking inside
 
 There is no `sqlite3` binary in the image by design. To read data, take a backup (it is a plain SQLite file) and open it on your own machine with any SQLite tool. Don't edit the live database by hand.
+
+Migration `0008` adds the two dates to `statement` and fills `last_emailed_at` from sent emails still in the log.
 
 Migration `0007` rebuilds the `payment` table (new nullable columns) and records past accepted-for-less amounts as waived. Take a backup before upgrading across it.

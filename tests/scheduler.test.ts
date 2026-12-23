@@ -223,6 +223,44 @@ describe("reconcile: reminders", () => {
   });
 });
 
+describe("reconcile: one email per person per morning", () => {
+  beforeEach(() => {
+    const netflix = db.insert(s.subscriptions).values({ name: "Netflix", refPrefix: "NFLX", feeMinor: 10000, issueDay: 1, dueDay: 10 }).returning().get();
+    db.insert(s.memberships).values({ userId: ana.id, subscriptionId: netflix.id, startPeriod: "2026-01" }).run();
+    reconcile(db, manila("2026-10-01T08:00:00"));
+    db.delete(s.emailLogs).run();
+  });
+  const sentTo = (to: string) => emails().filter((e) => e.toEmail === to);
+  const anas = () => statements().filter((st) => st.userId === ana.id);
+  const listed = (payload: string) => (JSON.parse(payload) as { statementIds: string }).statementIds.split(",").sort();
+
+  it("joins two or more into one email, and leaves a single one as it was", () => {
+    expect(reconcile(db, manila("2026-10-09T08:00:00")).queued).toBe(2);
+    expect(sentTo("ben@example.com").map((e) => e.type)).toEqual(["DUE_TOMORROW"]);
+    const [combined, ...rest] = sentTo("ana@example.com");
+    expect(rest).toEqual([]);
+    expect(combined).toMatchObject({ type: "REMINDER", dedupeKey: `DAILY:${ana.id}:2026-10-09` });
+    expect(listed(combined.payload)).toEqual(anas().map((st) => st.id).sort());
+  });
+
+  it("sends nothing again on a second run, even after one was paid in between", () => {
+    reconcile(db, manila("2026-10-09T08:00:00"));
+    expect(reconcile(db, manila("2026-10-09T09:00:00")).queued).toBe(0);
+    db.update(s.statements).set({ status: "PAID", outstandingMinor: 0 }).where(eq(s.statements.id, anas()[0].id)).run();
+    expect(reconcile(db, manila("2026-10-09T10:00:00")).queued).toBe(0);
+    expect(emails()).toHaveLength(2);
+  });
+
+  it("does not repeat a single notice when a second statement falls due later that day", () => {
+    const [first, second] = anas();
+    db.update(s.statements).set({ status: "PAID" }).where(eq(s.statements.id, second.id)).run();
+    reconcile(db, manila("2026-10-09T08:00:00"));
+    db.update(s.statements).set({ status: "UNPAID" }).where(eq(s.statements.id, second.id)).run();
+    reconcile(db, manila("2026-10-09T09:00:00"));
+    expect(sentTo("ana@example.com").map((e) => e.statementId)).toEqual([first.id, second.id]);
+  });
+});
+
 describe("shouldRunDaily", () => {
   it(`waits for ${RECONCILE_HOUR_MANILA}:00 Manila`, () => {
     expect(shouldRunDaily(manila("2026-10-01T07:59:00"))).toBe(false);

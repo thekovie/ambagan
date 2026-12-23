@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import type { RequestState } from "@/app/admin/ambag/actions";
+import { actionFailure } from "@/server/action-failure";
 import { recordAudit } from "@/server/audit";
 import { requireAdmin } from "@/server/auth/session";
 import { generateStatements } from "@/server/billing/generate";
@@ -9,7 +11,10 @@ import { removeLateFee, waivePenalty } from "@/server/billing/penalty";
 import { RECENT_PERIOD_COUNT, recentPeriods } from "@/server/billing/period";
 import { cancelStatement, markOverdue } from "@/server/billing/statements";
 import { getDb } from "@/server/db/client";
+import { kickEmailQueue } from "@/server/email/worker";
 import { runDailyJob } from "@/server/jobs/daily";
+import { markMessaged } from "@/server/reminders/messaged";
+import { remindBill, remindedMany, remindedOne, remindOverdue, remindPerson, remindStatement, type RemindResult } from "@/server/reminders/remind";
 import { listSubscriptions } from "@/server/subscriptions/service";
 
 export interface GenerateState {
@@ -130,4 +135,62 @@ export async function runDailyJobAction(): Promise<DailyRunState> {
   if ("error" in result) return { error: `The run failed: ${result.error}` };
   const { created, markedOverdue, queued } = result.summary;
   return { message: `Done. Created ${created}, marked ${markedOverdue} overdue, queued ${queued} email${queued === 1 ? "" : "s"}.` };
+}
+
+const REMIND_ERRORS = { FORBIDDEN: "Only an admin can send a reminder.", NOT_FOUND: "That no longer exists. Reload the page." } as const;
+
+/** Queues, sends and refreshes the pages that show when someone was last emailed. */
+function reminded(run: () => RemindResult, one: boolean): RequestState {
+  try {
+    const result = run();
+    if (!result.ok) return { error: REMIND_ERRORS[result.error] };
+    kickEmailQueue();
+    revalidatePath("/admin/ambag/[id]", "page");
+    revalidatePath("/admin/statements");
+    return one ? remindedOne(result.people[0]) : { message: remindedMany(result.people) };
+  } catch (e) {
+    return actionFailure("remind", e);
+  }
+}
+
+/** One email about one statement. Form field: `statementId`. */
+export async function remindStatementAction(_prev: RequestState, formData: FormData): Promise<RequestState> {
+  const admin = await requireAdmin();
+  return reminded(() => remindStatement(getDb(), { statementId: String(formData.get("statementId") ?? ""), actorId: admin.id }), true);
+}
+
+/** One email to one person listing everything they owe. Form field: `userId`. */
+export async function remindPersonAction(_prev: RequestState, formData: FormData): Promise<RequestState> {
+  const admin = await requireAdmin();
+  return reminded(() => remindPerson(getDb(), { userId: String(formData.get("userId") ?? ""), actorId: admin.id }), true);
+}
+
+/** Everyone who still owes on one ambag. Form field: `billId`. */
+export async function remindBillAction(_prev: RequestState, formData: FormData): Promise<RequestState> {
+  const admin = await requireAdmin();
+  return reminded(() => remindBill(getDb(), { billId: String(formData.get("billId") ?? ""), actorId: admin.id }), false);
+}
+
+/** Everyone with something overdue. */
+export async function remindOverdueAction(): Promise<RequestState> {
+  const admin = await requireAdmin();
+  return reminded(() => remindOverdue(getDb(), { actorId: admin.id }), false);
+}
+
+const messagedSchema = z.array(z.string().min(1)).max(500);
+
+/** Call after a message about these statements was copied or shared. Failing only loses the date. */
+export async function markMessagedAction(statementIds: string[]): Promise<{ ok: boolean }> {
+  const admin = await requireAdmin();
+  const ids = messagedSchema.safeParse(statementIds);
+  if (!ids.success) return { ok: false };
+  try {
+    const ok = markMessaged(getDb(), { statementIds: ids.data, actorId: admin.id });
+    revalidatePath("/admin/ambag/[id]", "page");
+    revalidatePath("/admin/statements");
+    return { ok };
+  } catch (e) {
+    actionFailure("markMessaged", e);
+    return { ok: false };
+  }
 }

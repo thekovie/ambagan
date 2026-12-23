@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { formatDateTime } from "@/lib/dates";
-import { EMAIL_STATUSES, type EmailStatus } from "@/lib/enums";
+import { EMAIL_STATUSES, type EmailStatus, type EmailType } from "@/lib/enums";
 import { requireAdmin } from "@/server/auth/session";
 import { getDb } from "@/server/db/client";
 import { emailCounts, listEmails } from "@/server/email/queue";
@@ -16,7 +16,7 @@ import { PageTransition } from "@/components/page-transition";
 export const metadata: Metadata = { title: "Emails" };
 
 const LIST_LIMIT = 50;
-const TYPE_LABELS: Record<string, string> = {
+const TYPE_LABELS: Record<EmailType, string> = {
   INVITATION: "Invitation",
   LOGIN: "Sign-in code",
   SOA_GENERATED: "New statement",
@@ -28,6 +28,10 @@ const TYPE_LABELS: Record<string, string> = {
   PAYMENT_APPROVED: "Payment approved",
   PAYMENT_DECLINED: "Payment declined",
   BILL_UPDATED: "Ambag updated",
+  REMINDER: "Reminder",
+  PAYMENT_REVERSED: "Payment reversed",
+  ADMIN_DUPLICATE_ATTEMPT: "Same reference twice",
+  PAYMENT_DETAILS_CHANGED: "Payment details changed",
   TEST: "Test",
 };
 const STATUS_LABELS: Record<EmailStatus, string> = { PENDING: "Waiting", SENDING: "Sending", SENT: "Sent", FAILED: "Failed", SKIPPED: "Skipped" };

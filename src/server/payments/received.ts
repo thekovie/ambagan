@@ -91,6 +91,7 @@ export function latestPaymentOf(db: Db, statementId: string) {
   return (
     db
       .select({
+        id: payments.id,
         status: payments.status,
         amountMinor: payments.amountMinor,
         declineReason: payments.declineReason,
@@ -102,6 +103,13 @@ export function latestPaymentOf(db: Db, statementId: string) {
       .orderBy(desc(payments.submittedAt), desc(payments.id))
       .get() ?? null
   );
+}
+
+/** Approved payments with money, oldest first. Safe for member and guest pages: no payer name, no notes. */
+export function approvedPayments(db: Db, statementId: string) {
+  return (paymentSummaries(db, [statementId]).get(statementId)?.payments ?? [])
+    .filter((p) => p.status === "APPROVED" && p.amountMinor > 0)
+    .map(({ id, amountMinor, waivedMinor, method, date, recordedAt, source }) => ({ id, amountMinor, waivedMinor, method, date, recordedAt, source }));
 }
 
 /** True once money has arrived: the statement's amount can't change and it can't be cancelled until that is undone. */

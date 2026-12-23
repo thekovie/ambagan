@@ -36,10 +36,10 @@ export const MEMBER_GUIDE: GuideSection[] = [
     title: "Paying",
     intro: "You pay the admin in your own banking or e-wallet app. ambagan never moves money; it keeps track.",
     steps: [
-      { title: "Send the money", body: "Open Pay now to see where to pay: the account name and number, or a QR code you can save and scan." },
+      { title: "Send the money", body: "Open Pay now and pick where you'll send it: the account number or a QR code you can save and scan shows under your pick, with Copy buttons for the amount and the statement reference." },
       {
         title: "Report your payment",
-        body: "Back in ambagan, enter the reference number from your receipt, the amount, when you paid, and which app you paid from. Tap Send for checking.",
+        body: "Back in ambagan, enter the reference number from your receipt, the amount, when you paid, and what you paid using. Tap Send for checking.",
       },
       {
         title: "Or scan the receipt",
@@ -52,15 +52,15 @@ export const MEMBER_GUIDE: GuideSection[] = [
     title: "What happens next",
     steps: [
       {
-        title: "Under verification",
-        body: "The admin looks for your reference in their account. Your bill shows Under verification (and History says Waiting for check), and you can't be charged late fees for the wait.",
+        title: "Awaiting confirmation",
+        body: "The admin looks for your reference in their account. Your bill shows Awaiting confirmation, and you can't be charged late fees for the wait.",
       },
-      { title: "Paid", body: "Once it's confirmed, the bill turns green and you get an email. Nothing more to do." },
+      { title: "Paid", body: "Once it's confirmed, the bill turns green and you get an email. Each confirmed payment has a payment acknowledgment you can print or share, from History or the statement." },
       {
         title: "Partly paid",
         body: "If only part of a bill has arrived, it says Partly paid and shows what is left. Pay the rest the same way. The admin may also waive it.",
       },
-      { title: "Not confirmed", body: "If the admin couldn't match it, you'll see why. Fix the details and report it again from the same bill." },
+      { title: "Not confirmed", body: "If the admin couldn't match it, you'll see why. Fix the details, then resubmit it from the same bill." },
     ],
   },
   {
@@ -116,7 +116,12 @@ export const ADMIN_GUIDE: GuideSection[] = [
     steps: [
       {
         title: "Statements and reminders go out by themselves",
-        body: "Every day at 8:00 Manila time it issues statements that are due, marks late ones overdue and emails reminders: the day before, on the due day, and weekly once overdue. People who've paid or are waiting on a check aren't nagged.",
+        body: "Every day at 8:00 Manila time it issues statements that are due, marks late ones overdue and emails reminders: the day before, on the due day, and weekly once overdue. People who've paid or are waiting on a check aren't nagged. Several due on one morning arrive as one email.",
+        link: { href: "/admin/statements", label: "Open Statements" },
+      },
+      {
+        title: "Chase what's still owed",
+        body: "Who still owes, on Statements, lists everyone with a balance. Copy or share a ready-made message, or email a reminder: one per bill every 24 hours.",
         link: { href: "/admin/statements", label: "Open Statements" },
       },
       {
@@ -151,7 +156,7 @@ export const ADMIN_GUIDE: GuideSection[] = [
       },
       {
         title: "Everyone gets their share",
-        body: "Members see it on Home. A friend without an account gets a private link you can copy and send by chat, or you can email them a payment request.",
+        body: "Members see it on Home. A friend without an account gets a private link you can copy and send by chat, or you can email them a reminder.",
       },
       {
         title: "Fix a mistake by editing it",
@@ -181,7 +186,7 @@ export const ADMIN_GUIDE: GuideSection[] = [
     steps: [
       {
         title: "Just a name and a link",
-        body: "A guest doesn't sign in. They pay through a private link for each ambag. Add their email if you want them to get reminders and payment requests, and invite them to join whenever they're ready to have an account.",
+        body: "A guest doesn't sign in. They pay through a private link for each ambag. Add their email if you want them to get reminders, and invite them to join whenever they're ready to have an account.",
         link: { href: "/admin/members#guests", label: "Open Guests" },
       },
     ],

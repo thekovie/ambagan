@@ -92,6 +92,7 @@ describe("reporting a payment through a private link", () => {
     const old = link(titoStatement);
     rotateShareLink(db, { statementId: titoStatement.id, actorId: admin.id });
     expect(report(old, titoStatement.id)).toEqual({ ok: false, error: "INVALID_LINK" });
+    db.update(s.statements).set({ status: "PAID", outstandingMinor: 0 }).where(eq(s.statements.id, anaStatement.id)).run();
     const expired = submitSharedPayment(db, { token: link(anaStatement), input: input(anaStatement.id), now: new Date("2027-03-01T00:00:00Z"), secret: SECRET });
     expect(expired).toEqual({ ok: false, error: "INVALID_LINK" });
     expect(db.select().from(s.payments).all()).toHaveLength(0);

@@ -1,14 +1,14 @@
 import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull, max } from "drizzle-orm";
 import { recordAudit } from "@/server/audit";
 import { isActiveAdmin } from "@/server/bills/create";
 import type { Db } from "@/server/db/client";
-import { statements, users } from "@/server/db/schema";
+import { payments, statements, users } from "@/server/db/schema";
 
 type Statement = typeof statements.$inferSelect;
 type User = typeof users.$inferSelect;
 
-/** A link keeps working this long after the bill's due date (it is read-only once paid or cancelled). */
+/** Once nothing is owed, a link keeps working (read-only) this long after the later of the due date and settlement. */
 export const SHARE_LINK_GRACE_MS = 90 * 24 * 60 * 60 * 1000;
 const MIN_SECRET_LENGTH = 32;
 
@@ -46,6 +46,16 @@ export function shareLinkPath(statement: Pick<Statement, "id" | "linkVersion">, 
 
 export type ShareAccess = { ok: true; statement: Statement; user: User } | { ok: false };
 
+/** Never while money is owed or waiting for the admin's check. */
+function hasExpired(db: Db, statement: Statement, now: Date): boolean {
+  if (statement.status !== "PAID" && statement.status !== "CANCELLED") return false;
+  const settledAt =
+    statement.status === "CANCELLED"
+      ? statement.cancelledAt
+      : db.select({ at: max(payments.reviewedAt) }).from(payments).where(and(eq(payments.statementId, statement.id), eq(payments.status, "APPROVED"))).get()?.at;
+  return now.getTime() > Math.max(statement.dueAt.getTime(), settledAt?.getTime() ?? 0) + SHARE_LINK_GRACE_MS;
+}
+
 /**
  * Checks a private link. Every way of failing (malformed, forged, replaced, expired, wrong statement, not a bill
  * share, deactivated person) looks the same: `{ ok: false }`. The signature is compared in constant time and
@@ -72,7 +82,7 @@ export function verifyShareToken(db: Db, token: string, now: Date = new Date(), 
     .get();
   if (!row) return { ok: false };
   if (row.statement.linkVersion !== version) return { ok: false };
-  if (now.getTime() > row.statement.dueAt.getTime() + SHARE_LINK_GRACE_MS) return { ok: false };
+  if (hasExpired(db, row.statement, now)) return { ok: false };
   if (!row.user.isActive) return { ok: false };
   return { ok: true, statement: row.statement, user: row.user };
 }
