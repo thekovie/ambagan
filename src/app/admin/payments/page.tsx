@@ -99,7 +99,7 @@ export default async function AdminPaymentsPage() {
                           <dd className="font-bold">{p.destinationLabel ?? "Not specified"}</dd>
                         </div>
                         <div>
-                          <dt className="font-semibold text-muted-foreground">Paid from</dt>
+                          <dt className="font-semibold text-muted-foreground">Paid using</dt>
                           <dd className="font-bold">{p.sendingApp ?? "Not specified"}</dd>
                         </div>
                         <div className="col-span-2">
@@ -199,7 +199,7 @@ export default async function AdminPaymentsPage() {
                         {waiver ? "Why" : `Waived ${money(r.waivedMinor)}`}: {r.adjustmentNote}
                       </p>
                     ) : r.adjustmentNote ? (
-                      <p className="text-sm">Accepted with a different amount: {r.adjustmentNote}</p>
+                      <p className="text-sm">Payment adjustment: {r.adjustmentNote}</p>
                     ) : null}
                     {r.status === "REVERSED" ? (
                       <p className="text-sm">

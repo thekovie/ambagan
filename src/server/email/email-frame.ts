@@ -48,6 +48,8 @@ export interface EmailParts {
   /** Label and value rows, each drawn as a pastel sticker. */
   facts?: [label: string, value: string][];
   cta?: { label: string; url: string };
+  /** Several labelled links, for a message that covers more than one private page. */
+  links?: { label: string; url: string }[];
   /** The small print under the card. */
   footnote: string;
 }
@@ -74,6 +76,12 @@ export function renderEmail(parts: EmailParts): { html: string; text: string } {
     ? `<p style="margin:22px 0 18px"><a href="${esc(parts.cta.url)}" style="display:inline-block;background:${CANDY};color:#ffffff;font-size:16px;font-weight:800;text-decoration:none;padding:14px 28px;border-radius:999px;border:2px solid ${INK};box-shadow:3px 3px 0 ${INK}">${esc(parts.cta.label)}</a></p>` +
       `<p style="margin:0 0 4px;font-size:13px;line-height:1.5;color:${MUTED}">Button not working? Paste this link into your browser:<br><a href="${esc(parts.cta.url)}" style="color:${MUTED};word-break:break-all">${esc(parts.cta.url)}</a></p>`
     : "";
+  const links = (parts.links ?? [])
+    .map(
+      (link) =>
+        `<p style="margin:0 0 14px;font-size:15px;line-height:1.5;font-weight:800;color:${INK}">${esc(link.label)}<br><a href="${esc(link.url)}" style="font-weight:700;color:${CANDY};word-break:break-all">${esc(link.url)}</a></p>`,
+    )
+    .join("");
   const hero = parts.hero
     ? `<p style="margin:4px 0 20px;text-align:center"><span style="display:inline-block;background:${PAPER};border:2px solid ${INK};border-radius:14px;padding:12px 22px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:38px;font-weight:900;letter-spacing:10px;color:${INK}">${esc(parts.hero)}</span></p>`
     : "";
@@ -93,7 +101,7 @@ export function renderEmail(parts: EmailParts): { html: string; text: string } {
 <tr><td style="background:${TONES[parts.tone]};border-bottom:2px solid ${INK};border-radius:20px 20px 0 0;padding:22px 28px 20px">
 <span style="display:inline-block;background:#ffffff;border:2px solid ${INK};border-radius:999px;padding:4px 12px;font-size:12px;font-weight:800;letter-spacing:0.4px;text-transform:uppercase;color:${INK}">${esc(parts.badge)}</span>
 <h1 style="margin:14px 0 0;font-size:30px;line-height:1.1;font-weight:900;letter-spacing:-0.5px;color:${INK}">${esc(parts.heading)}</h1></td></tr>
-<tr><td style="padding:24px 28px 22px">${greeting}${paragraphs}${hero}${parts.facts?.length ? factRows(parts.facts) : ""}${cta}</td></tr>
+<tr><td style="padding:24px 28px 22px">${greeting}${paragraphs}${hero}${parts.facts?.length ? factRows(parts.facts) : ""}${links}${cta}</td></tr>
 </table></td></tr>
 <tr><td align="center" style="padding:22px 12px 0"><div>${dots()}</div>
 <p style="margin:10px 0 4px;font-size:14px;font-weight:800;color:${INK}">${esc(getBrand().tagline)}</p>
@@ -106,6 +114,7 @@ export function renderEmail(parts: EmailParts): { html: string; text: string } {
     ...parts.paragraphs,
     parts.hero,
     parts.facts?.length ? parts.facts.map(([label, value]) => `${label}: ${value}`).join("\n") : undefined,
+    parts.links?.map((link) => `${link.label}\n${link.url}`).join("\n\n"),
     parts.cta ? `${parts.cta.label}: ${parts.cta.url}` : undefined,
     parts.footnote,
     `ambagan: ${getBrand().tagline}`,

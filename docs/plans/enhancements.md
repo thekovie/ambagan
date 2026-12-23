@@ -199,7 +199,7 @@ M4 Second scan after typing                │ Row position  ──────�
 
 ## Slice 2 — Mark as paid, partial payments, waivers, reversal
 
-Status: landed (PR pending)
+Status: landed (PR #77)
 
 Start from `origin/main` on a new branch (the local `main` is behind). Paths below are under `src/` unless they start with `tests/`, `docs/`, `drizzle/` or `e2e/`.
 
@@ -406,3 +406,305 @@ Plan-critic checked the balance arithmetic (partial, waive, overpay, correct, un
 
 ### You need to do
 - [ ] Before deploying: Admin, Settings, "Back up now", and keep a copy off the server. The payment table is rebuilt on first start.
+
+## Slice 3 — Reminders, messages, acknowledgment, payment form
+
+Status: landed (PR pending)
+
+Branch `feat/reminders-and-pay-ux`, from `origin/main` after slice 2. Paths are under `src/` unless they start with `tests/`, `docs/`, `drizzle/` or `e2e/`. Short names: **pay form** = `app/(member)/pay/[statementId]/payment-form.tsx`, **ambag card** = `app/admin/ambag/[id]/page.tsx` + `bill-actions.tsx`, **private link** = `app/s/[token]/page.tsx`, **statement page** = `app/(member)/statements/[id]/page.tsx`.
+
+### Ask ledger
+
+| # | Their words | Planned change | Status |
+|---|---|---|---|
+| 1 | "Allow members to access a printable or shareable payment acknowledgment following approval, including administrator-recorded payments." (§12.3) | A page per approved payment, with Print and Share, for members and private-link friends (D5) | done |
+| 2 | "Member name. Statement or bill reference. Actual approved amount. Payment date, when known. Payment method, when known. Verification status. Remaining balance." (§12.3) | All seven on that page; an unknown date or method reads "Not specified" | done |
+| 3 | "Clearly identify the document as an Ambagan payment acknowledgment, not an official bank receipt or tax document." (§12.3) | Title "Payment acknowledgment" and that sentence on the page, in print and in the shared text | done |
+| 4 | "Individual reminders." (§13.1) | "Email reminder" on the ambag card (today's "Email request", ambag only) and per person in "Who still owes" | done |
+| 5 | "Reminders to unpaid participants of an Ambag." (§13.1) | "Email everyone who still owes (n)" on the ambag page | done |
+| 6 | "Reminders to members with overdue balances." (§13.1) | "Email everyone overdue (n)" in "Who still owes" (D4 for where it lives) | done |
+| 7 | "Consolidated reminders for multiple outstanding statements." (§13.1) / "Consolidate reminders where appropriate." (§13.2) | One email or message per person listing everything they owe; automatic ones due the same morning (D3) | done |
+| 8 | "Display when a member was last reminded." (§13.2) | "Emailed Dec 20 · Message copied Dec 21" on the card and in the list (D1) | done |
+| 9 | "Prevent excessive repeated reminders." (§13.2) | A waiting time between manual emails, checked on the server (D2) | done |
+| 10 | "Exclude fully settled statements." / "Account for payments awaiting verification." / "Administrator-confirmed payments must immediately stop unnecessary reminders." (§13.2, §4.6) | Already true for single emails (`server/jobs/reconcile.ts:71`, `server/email/relevance.ts:54`). The combined email is built from live balances when it is sent, so the same holds | done |
+| 11 | "Preserve existing automated email reminders." (§13.2) | Same days and same statements; only D3 can change how they are grouped | done |
+| 12 | "Respect applicable notification preferences." (§13.2) | None exist. Deactivated people and people without an email are skipped, as now. No opt-out is added | done |
+| 13 | "Initial payment requests. Overdue reminders. Remaining balance reminders. Updated bill amounts. Payment acknowledgments." (§13.3) | One message builder with these five wordings, picked from the state of the share | done |
+| 14 | "Include only the intended recipient's relevant financial information. Do not expose other participants' private share links or financial details." (§13.3) | Built per person from their own rows; tested with a bill of several people | done |
+| 15 | "Support native mobile sharing where available. Maintain clipboard copying as a fallback. Do not introduce an unnecessary external messaging SDK." (§13.4) | "Share" button through `navigator.share` where the browser has it; Copy stays | done |
+| 16 | "Reduce unnecessary scrolling when multiple payment methods are available. Allow the selected destination to determine relevant: Account details. QR code. Instructions. Payment reporting destination." (§14.1) | Pick the method first; only its details show, and the report uses the same pick | done |
+| 17 | "Exact payment amount. Account number. Transaction reference information." (§14.2) | Copy buttons for the amount, the account number and the statement reference (to put in the transfer note) | done |
+| 18 | "Improve contextual clipboard success feedback. Clearly communicate clipboard permission failures and manual-copy alternatives." (§14.2) | "GCash account number copied"; on failure a visible line says it is selected and how to copy by hand | done |
+| 19 | "Retain QR image downloading. Provide guidance for paying using a QR image saved on the same phone. Improve broken-image handling." (§14.3) | Save stays; a "Paying on this phone?" line; a broken image hides Save and says what else to do | done |
+| 20 | "Do not direct members to an account number if none exists. Provide alternatives for QR-only payment methods." (§14.3) | Wording depends on what the method has; QR-only with a broken image points to another method or the admin | done |
+| 21 | "Clearly distinguish: Payment reporting. Awaiting verification. Confirmed payment. Declined payment. Partial settlement. Provide appropriate next actions." (§14.4) | One notice for the latest payment on the statement page, pay page and private link; declined is missing on the first two today | done |
+| 22 | "Preserve user-entered fields following recoverable errors." (§14.4) | Fix the pay form: selects go back to their first choice after an error | done |
+| 23 | "Prevent duplicate submissions during retries and uncertain connection conditions." (§14.4) | The report carries its own id; sending again after a lost answer finds the saved report and shows success | done |
+| 24 | "Under verification → Awaiting confirmation. New link → Regenerate private link. Report it again → Resubmit payment. Sending app → Paid using. Accepted different amount → Payment adjustment." / "Apply clearer wording contextually." (§14.5) | See Wording below | done |
+| 25 | "Do not unnecessarily rename existing navigation destinations or established terminology." (§14.5) | Verify, History and Statements keep their names | done |
+| 26 | "DO NOT redesign the existing user interface." (§2) | Existing rows, radio cards, buttons, notices and print styles | done |
+
+### Today
+
+- **Reminders.** The daily job emails UNPAID and OVERDUE statements one by one: new, due tomorrow, due today, and 1, 8, 15 and 22 days late (`server/jobs/reconcile.ts:38-81`). By hand there is only "Email request" on an ambag card (`server/bills/request.ts`). Monthly statements have no manual reminder at all. Nothing shows when someone was last emailed. `email_log` rows are deleted after 90 days.
+- **Messages.** "Copy message" exists only on ambag cards, with two wordings written inline (`app/admin/ambag/[id]/page.tsx:131-135`). No `navigator.share` anywhere.
+- **Pay page.** Every method is shown in full, one under another (`components/payment-methods-list.tsx:33`), then the form asks for the same choice again (pay form `:231-257`).
+- **Print.** Only the statement page prints. Friends on a private link see no list of their payments.
+
+**Bugs found on the way, fixed here because this slice builds on them:**
+
+| # | Where | What goes wrong |
+|---|---|---|
+| B1 | pay form `:220` | `action={action}` lets React reset the form after an error: the radio and the "Paid from" select return to the first choice in the page while the state still shows the pick, so the next Send can report the wrong account. Reproduced for the radio in a minimal component, not yet on the real page |
+| B2 | `app/admin/ambag/[id]/page.tsx:131-135` | "Copy message" asks people who have paid, or whose ambag is cancelled, to pay; an overdue one reads "due" with a past date |
+| B3 | `server/email/relevance.ts:30`, `server/email/queue.ts:235` | After a guest's mistyped email is corrected, mail still queued, or resent from Emails, goes to the old address, with a working private link in it |
+| B4 | `server/share/token.ts:75` | A link stops working 90 days after the due date even when money is still owed, so a reminder for an old debt carries a dead link (D6) |
+| B5 | `server/bills/request.ts:35-42` | Says "Emailed to …" and writes the audit row even when nothing was queued; an overdue share still gets "Your ambag is ready" |
+| B6 | `components/qr-image.tsx:18` | A broken QR says "Use the account number above" even when the method has none |
+| B7 | `components/copy-field.tsx:33` | Says "Link copied" for account and reference numbers; when copying is blocked it shows nothing |
+| B8 | `app/admin/notifications/page.tsx:19` | Three email types show their internal names |
+
+### Approach
+
+**A. Data and rules**
+
+1. **Migration 0008.** Two nullable columns on `statement`: `last_emailed_at` and `last_messaged_at`. Plain `ADD COLUMN`, no rebuild. Backfill `last_emailed_at` from the newest SENT asking email per statement still in `email_log`. "Asking email" = `SOA_GENERATED`, `DUE_TOMORROW`, `DUE_TODAY`, `OVERDUE`, `BILL_UPDATED`, `REMINDER`; one exported list, shared with `relevance.ts`. The columns hold no personal data.
+2. **`last_emailed_at` is set where the queue marks a row SENT**, in the same transaction. `deliver` returns the statement ids it really listed (extend `DeliverOutcome`), and only those are marked, only while the row's address is still the person's. So it is never set for a failed or skipped email. While one is waiting to go out, screens say "Email on its way".
+3. **New email type `REMINDER`** covering one or more statements. The queue row stores only the statement ids. The lines, amounts and links are built when it is sent, from what is still UNPAID or OVERDUE then; if nothing is left it is skipped. Subject "Still to pay on Ambagan", which stays true if a line drops out. 
+   - The row has a user and no `statement_id`, so `skipReason` handles REMINDER before its single-statement checks (`relevance.ts:41-52` would skip every one): skip when none of the ids is still owed, and when the payload is empty (an erased person). It never throws.
+   - Heading "Still to pay"; one line per statement with name, amount left and "due" or "was due" date. A member gets one button to `/dashboard`. A guest's lines each carry that ambag's own private link, made at send time and never stored, so `email-frame.ts` learns a list of links, in HTML and text. One line left reads like a single reminder.
+   - Add the type to `EMAIL_TYPES`, `NOTIFICATION_TYPES`, `copyFor`, `MOOD` and `TYPE_LABELS`.
+4. **`server/reminders/remind.ts`**, admin only, immediate transaction, returns what happened per person (`SENT`, `TOO_SOON`, `ON_ITS_WAY`, `NOT_OWED`, `NO_EMAIL`, `INACTIVE`):
+   - `remindStatement`: replaces `sendPaymentRequest`. Overdue uses the OVERDUE wording; not overdue and never emailed keeps "Your ambag is ready"; otherwise REMINDER with one line.
+   - `remindPerson`: everything that person owes, overdue first.
+   - `remindBill`: `remindStatement` for each share still owed on one ambag, so single and bulk read the same.
+   - `remindOverdue`: `remindPerson` for everyone with something overdue.
+   - The wait (D2) is per statement, checked inside the transaction. "On its way" = a PENDING or SENDING row of an asking type, sent to the person's current address, whose `statement_id` or payload ids include the statement. A row to a corrected address doesn't count, or fixing a typo would block the new email.
+   - For a combined reminder: if every owed statement is inside the wait or already on its way, send nothing and answer TOO_SOON or ON_ITS_WAY. Otherwise send one email listing all owed statements.
+   - Dedupe keys of manual emails carry the timestamp, never the day.
+   - An audit row `statement.reminded` per statement, only when something was queued.
+   - Bulk buttons use the two-press confirm with the count, and answer "Emailed 3. Skipped 2: 1 emailed in the last 24 hours, 1 has no email." One person: "Emailed in the last 24 hours. You can send again after Dec 24, 2:10 PM." or "An email is already on its way."
+   - These actions and the one in 7 revalidate `/admin/ambag/[id]` and `/admin/statements`; today's action revalidates nothing.
+5. **Changing a guest's email** clears `last_emailed_at` on their open statements, so the corrected address can be emailed at once. `skipReason` skips a queued row whose address is no longer that person's (B3). Resend uses the person's current address.
+6. **Automatic reminders** (D3): group the day's due and overdue reminders per person. One stays exactly as today; two or more become one `REMINDER` keyed by person and Manila day. Running the job again that day must not send again: first leave out a statement whose own reminder key exists, or that is listed in the payload of that person's combined email for that day. "New statement" emails stay separate.
+7. **`last_messaged_at`** is set by a small admin action after a successful Copy message or Share. Only for UNPAID and OVERDUE statements (a copied thank-you is not a reminder); a combined message marks every statement it lists; sharing an acknowledgment never calls it. It never blocks an email and never delays the copy; if it fails, the copy still counts as done.
+8. **`submitPayment` takes an id made with the page** (`submissionId`, a UUID checked at the boundary, optional in `PaymentInput`), used as the payment's id. Made on the server like `recordId` (`app/admin/ambag/[id]/page.tsx`), since `crypto.randomUUID` is missing on plain http, and held in state so a refresh doesn't change it. A refusal writes no payment, so the id can be reused.
+   - The check runs first, before status, edit lock, revision, destination and reference. Same person, statement and every detail typed (amount, reference, destination, date, "Paid using", note), and the saved report is still waiting or approved: success, nothing written. Same person and statement but different details: refused with "Your first report already arrived. Check History." (private link: "Reload this page."), because silently keeping the old details would hide the correction. The same refusal answers a repeat of a report since declined or reversed: "sent" would hide that it has to be resubmitted. Anyone or anything else: NOT_FOUND.
+   - The unknown-outcome message becomes "We couldn't confirm it was sent. Your details are still here. Send again: it won't be recorded twice."
+9. **Private links** stay valid while the share is UNPAID, OVERDUE or UNDER_VERIFICATION; once settled or cancelled, the 90 days run from the later of the due date and the settlement (latest approved `reviewed_at`, or `cancelled_at`). Otherwise a debt paid late would lose its link, confirmation and acknowledgment the moment you approve it (D6).
+
+**B. Messages and sharing**
+
+1. `lib/share-message.ts`: pure functions, no React, unit tested.
+
+| State | Message |
+|---|---|
+| unpaid, never edited | Hi Ana! Your ambag for Beach trip is ₱500.00, due Dec 30, 2026. See how it was split and how to pay: LINK |
+| unpaid, ambag edited since | Hi Ana! Beach trip was updated. Your share is now ₱500.00, due Dec 30, 2026. See … LINK |
+| partly paid | Hi Ana! We got your ₱300.00 for Beach trip, thank you. ₱200.00 is left, due Dec 30, 2026. See … LINK |
+| overdue | Hi Ana! A reminder: ₱500.00 for Beach trip was due Dec 19, 2026. See … LINK. Partly paid: "₱200.00 left of ₱500.00 for Beach trip was due …" |
+| several, one person | Hi Ana! You still have ₱1,549.00 to pay on Ambagan: then one line each, overdue first; a member gets one `/dashboard` link at the end, a guest gets each ambag's own link on its line |
+| paid | Hi Ana! We got your ₱500.00 for Beach trip. All settled, thank you! LINK |
+| waiting, cancelled, removed | no message button |
+
+   The paid amount is the money received, never the share when they differ. An edited ambag is `bill.revision > 0`. A monthly statement reads "your Spotify October 2026 share" and links to `/statements/<id>`. Someone owing one thing gets the single wording.
+2. `components/share-text.tsx`: "Share" (only where `navigator.share` exists, decided after mount) and "Copy message". Closing the share sheet does nothing; any other share error falls back to copying. Used by the ambag card, "Who still owes" and the acknowledgment.
+3. `CopyField` gets the spoken text from its label and a visible failure line. The amount copies as `500.00`, without ₱ or commas.
+
+**C. Screens**
+
+1. **Ambag card**: M1. "Email reminder" replaces "Email request". Bulk button under the "Everyone's share" heading when at least two people still owe.
+2. **"Who still owes"**: M2, on admin Statements (D4), built like "Late fees building up".
+3. **Paying**: M3. `components/pay-flow.tsx` (client) holds the picked method for both steps. `PaymentMethodsList` becomes the pay form's radio rows with only the picked one open (D8); with one method there is no choice and no "Change". When the server refuses the method, refresh the page and say "GCash is no longer available. Check where you sent the money." Used on the pay page and private link, and on the statement page without the report form. The form sends the pick in a hidden input and shows "Sent to GCash" with "Change", which moves focus to the picker. The form uses `keepValues` (B1).
+4. **Acknowledgment**: M4. `components/payment-acknowledgment.tsx`, served at `/payments/[id]` (member, ownership in the query) and `/s/[token]/payments/[id]` (`requireShareAccess` first, and the payment must belong to that link's statement). Not found for pending, declined and waiver-only rows. A reversed payment opens, says "Reversed", and has no Share. Balance reads "Remaining balance, as of today's date". Linked from History, the statement page and the private link, which each list approved payments. Payer name and the admin's note never appear. Rows appear only when there is something to say: "Waived ₱200.00", "Paid ₱50.00 more than was due", and no Reference row without one. The statement page and private link get a "Payments" list: approved payments with money, oldest first, `entryLine` plus a "Payment acknowledgment" link.
+   Print: `<style>@page{margin:0}</style>` inside the component, so it applies to that route only, with padding on the sheet; this removes the browser's own header and footer, which would print the guest's private link. The private-link layout's header and footer are hidden in print.
+5. **Latest payment notice**: M5. `lib/payment-entry.ts` gains the declined, waiting and confirmed wordings next to `reversedNotice`; the three pages use it. One notice per page: it replaces the status, declined and reversed blocks there now, so nothing is said twice. The latest row decides: waiting; declined or reversed while still payable; approved and still owing (total received, and never "₱0.00 confirmed" after a waiver); paid; cancelled keeps today's text.
+6. **Emails list**: names for every type (B8).
+
+**D. Wording**
+
+| Now | After | Where |
+|---|---|---|
+| Under verification, Awaiting verification, Waiting for check | Awaiting confirmation | `lib/status.ts:11`, `lib/statement-view.ts:35`, `components/payment-pill.tsx:7`, guide, README, `PRODUCT.md`, `docs/payments.md` |
+| New link | Regenerate private link | ambag card, error text in `app/admin/ambag/actions.ts:103` |
+| Report it again | Resubmit payment (and "resubmit it" in sentences) | History, declined email, private link, guide, docs |
+| Paid from | Paid using | pay form, Verify page, guide, privacy page, README |
+| Accepted with a different amount | Payment adjustment | Verify history, `app/admin/payments/actions.ts:29-30`. "A different amount arrived?" stays: it is a question, not a label |
+
+The stored status `UNDER_VERIFICATION` does not change.
+
+Rejected: a `reminder` table (two columns answer both questions). Rejected: reading "last reminded" from `email_log` (deleted after 90 days, and a combined email covers several statements). Rejected: a toast or dialog for the acknowledgment (it has to print).
+
+### Reuse
+`notifyStatementEvent`, `enqueueEmail`, `skipReason`, `resolveShareLink`, `shareLinkPath`, `requireShareAccess`, `keepValues`, `guardAction`, `ConfirmButton`, `CopyField`, `PrintButton`, `Sticker`, `reversedNotice`, `settlementNote`, `receivedLine`, `listPaymentsForUser`, the letterhead and details list of the statement page (moved into a shared component, not copied), the row style of "Late fees building up", the id check in `recordPayment`.
+
+### Not doing
+- Notification preferences, SMS, a Messenger integration, scheduled or custom-text reminders.
+- Reminding people whose payment is waiting for you.
+- Exports, itemized print, collection summaries (slice 8); a page per member (slice 7).
+- Keeping a half-filled report after the page itself reloads (slices 5 and 10).
+- PDF files made by the server: Print, then "Save as PDF".
+- An acknowledgment number: the statement reference and the payment's own reference identify it.
+
+### States
+
+| Screen | State | After |
+|---|---|---|
+| Ambag card | unpaid, overdue, partly paid | message for that state; Share where supported; "Emailed …", "Message copied …" or neither |
+| | emailed too recently | "Email reminder" stays; pressing it says when the next one is allowed |
+| | email waiting to go out | "Email on its way" |
+| | guest without email | "Add their email" as today; copy and share work |
+| | waiting for you | Copy link only, no message |
+| | paid | paid message; link; no reminder |
+| | cancelled, removed | no message; as today |
+| | copying blocked | text shown to copy by hand, as today |
+| Ambag page | two or more owe; one; none | bulk button with count; none; none |
+| Who still owes | several people, one with many statements | overdue first, total, count, last emailed and messaged |
+| | nobody owes | section hidden |
+| | nobody overdue | list without the bulk button |
+| | long name, guest without email | wraps; Share and Copy only |
+| | deactivated person who still owes | listed as "Deactivated", no buttons: their links don't work |
+| Bulk result | all sent, some skipped, none sent | says how many and why |
+| Pay page, private link | several methods; one; none | M3; same without radios; today's text |
+| | method with number and QR, number only, QR only | only what it has |
+| | QR missing | no Save; use the account number, or another method, or ask the admin |
+| | validation error, refusal, unknown outcome, retry after a saved report | every field and pick kept; message; success on retry |
+| | picked method switched off meanwhile | first available is picked and the line in C3 says so |
+| | latest payment declined, reversed, partial | M5 notice with reason and next step |
+| Statement page | awaiting, declined, reversed, partial, paid | M5 notice; acknowledgment links |
+| Acknowledgment | member and private link; reported, admin-recorded without date or method, partial, with a waiver, overpaid, reversed | M4; "Not specified"; balance; waiver line; overpaid line; "Reversed" |
+| | someone else's payment, pending, declined, waiver-only | not found |
+| | print | one page, letterhead, no dock, no link address |
+| Emails | combined with 2+, one, one settled before sending, all settled, address changed | lines; one line; dropped; skipped; skipped |
+| Daily job | one due, two due, run twice, one paid between runs | as today; one combined; no repeat; no repeat |
+
+Widths 390, 820, 1280, light and dark.
+
+### Decisions
+
+| # | Decision | Options | Recommendation | Answer |
+|---|---|---|---|---|
+| D1 | What counts as "last reminded" | A: show emails and copied or shared messages separately / B: emails only | A: guests can have no email, so with B their line would always be empty. Copying can't prove you sent it, so it says "Message copied", never "Reminded" | A: both, shown separately (user) |
+| D2 | Wait between manual reminder emails, counted per bill | A: 24 hours / B: 3 days / C: 1 hour | A: today it is 5 minutes (`request.ts:11`). Per bill, not per person, so today's new ambag doesn't block a reminder about an old debt | A: 24 hours (user) |
+| D3 | Several automatic reminders on one morning | A: join them into one email / B: leave them separate | A: someone late on three plans gets three emails at once today (`reconcile.ts:71-81`) | A: join into one (user) |
+| D4 | Where "Who still owes" lives | A: Statements page / B: Members page / C: Overview | A: it already holds "Late fees building up" and every statement; member rows are full of controls | A: Statements page (user) |
+| D5 | One acknowledgment per | A: payment / B: statement, listing its payments | A: §12.3 asks for one amount, date and method, and partial payments happen on different days | A: per payment (user) |
+| D6 | Private links for old debts | A: keep working while money is owed / B: keep the 90-day end and leave the link out of the reminder | A: with B the friend can't see or report it. Cost of A: a link that leaked stays open until it is paid or replaced | A: keep working while owed (user) |
+| D8 | Picking a payment method | A: details open under the picked row (M3a) / B: chips, details below (M3b) | A: it is the pay form's own radio row (pay form `:235-257`), and account names stay visible | A: M3a (user) |
+| D7 | Mobile scope | Responsive only / Responsive + native feel / Mobile-first | Responsive + native feel: the audit found no gaps, and slices 1 and 2 used it | Responsive + native feel (user) |
+
+### Mockups (text sketch, approved by the user)
+
+```
+M1 Ambag card, overdue, on a phone         M1 Ambag page heading
+┌────────────────────────────────┐         ┌────────────────────────────────┐
+│ Ana          ₱500.00 (Overdue) │         │ Everyone's share               │
+│ Emailed Dec 20 · Message copied│         │ [✉ Email everyone who still    │
+│ Dec 21                         │         │    owes (3)]                   │
+│ [⇪ Share] [Copy message]       │         │ → Sure? Email 3 people         │
+│ [Copy link] [✉ Email reminder] │         │ → Emailed 2. Skipped 1: emailed│
+│ Regenerate private link        │         │   in the last 24 hours.        │
+│ [Mark as paid ▾]               │         └────────────────────────────────┘
+└────────────────────────────────┘
+
+M2 Who still owes (admin Statements)
+┌──────────────────────────────────────────────────────────┐
+│ Who still owes (4)                                       │
+│ [✉ Email everyone overdue (2)]                           │
+│ ┌──────────────────────────────────────────────────────┐ │
+│ │ Ana                                       ₱1,549.00  │ │
+│ │ 3 to pay · 1 overdue · Emailed Dec 20                │ │
+│ │ [⇪ Share] [Copy message] [✉ Email reminder]          │ │
+│ ├──────────────────────────────────────────────────────┤ │
+│ │ Gab (Guest)                               ₱1,250.00  │ │
+│ │ 1 to pay · Message copied Dec 21                     │ │
+│ │ [⇪ Share] [Copy message]                             │ │
+│ └──────────────────────────────────────────────────────┘ │
+└──────────────────────────────────────────────────────────┘
+
+M3 Details open under the picked method
+┌────────────────────────────────┐
+│ 1. Send the money              │
+│ Amount    [ 500.00    ] [Copy] │
+│ Put this in the transfer note  │
+│ [ AMBAG-2612-Q0001    ] [Copy] │
+│ Where will you send it?        │
+│ (•) GCash                      │
+│     Kovie V.                   │
+│     [ 0917 123 4567   ] [Copy] │
+│     [QR]  [Save QR image]      │
+│     Paying on this phone? Save │
+│     the QR, then open it from  │
+│     your app's QR scanner.     │
+│ ( ) Maya · Kovie V.            │
+│ ( ) BPI · Kovie V.             │
+├────────────────────────────────┤
+│ 2. Tell us what you sent       │
+│ Sent to GCash · Change         │
+│ [Read my receipt] …            │
+│ Reference number, Paid using … │
+└────────────────────────────────┘
+
+M4 Payment acknowledgment                  M5 Statement page, declined
+┌────────────────────────────────┐         ┌────────────────────────────────┐
+│ Ambagan  Payment acknowledgment│         │ (sticker: ₱299.00 Overdue)     │
+│ ✓ Confirmed         ₱300.00    │         │ ⚠ Your ₱299.00 report was      │
+│ Name            Ana Reyes      │         │   declined: I can't see this   │
+│ For             Beach trip     │         │   transfer in my GCash.        │
+│ Statement       AMBAG-2612-Q…  │         │   Resubmit payment             │
+│ Paid on         Dec 20, 2026   │         └────────────────────────────────┘
+│ Method          GCash          │         M5 awaiting
+│ Reference       5000000007919  │         ┌────────────────────────────────┐
+│ Status          Confirmed      │         │ ⧗ You reported ₱300.00 on      │
+│ Remaining balance, as of       │         │   Dec 20. The admin will check │
+│ Dec 23, 2026    ₱200.00        │         │   that the money arrived.      │
+│ This is an Ambagan payment     │         └────────────────────────────────┘
+│ acknowledgment, not an official│         M5 confirmed, part paid
+│ bank receipt or tax document.  │         ┌────────────────────────────────┐
+│ [⇪ Share] [Print]              │         │ ✓ ₱300.00 confirmed. ₱200.00   │
+└────────────────────────────────┘         │   left. Payment acknowledgment │
+                                           └────────────────────────────────┘
+```
+
+### Assumptions
+- Every email that asks for money counts as "Emailed", including the first request and the edit notice, because the person hears "please pay" each time.
+- "Transaction reference information" (§14.2) is the statement reference, the only one that exists before paying. The payment's own reference is on the acknowledgment.
+- Reminders sent by the daily job ignore the 24-hour wait, so none of today's notices are lost; a manual one after them does not.
+- "Resend" on the Emails page also ignores it: it is a deliberate repeat.
+- The shared acknowledgment is text with all seven items of §12.3 and the "not an official receipt" line, without any link, because a guest's link is a credential and a member's needs signing in.
+- The paid message on the ambag card may carry the person's own link, as today: it goes to that person.
+- Safari may still print a page's address whatever the page asks for, so the private link's acknowledgment says next to Print: "Turn off headers and footers so your private link isn't printed."
+- Ambag messages keep using the private link for members too, as today.
+
+### Done when
+- `timeout 900 pnpm typecheck`, `pnpm lint`, `pnpm test` pass side by side; then `pnpm build`; then `timeout 1500 pnpm e2e`.
+- Migration test from 0007: rows unchanged, backfill right, fresh database works, a 0007 backup restores.
+- Unit tests: every message in B1, with nobody else's name, amount or link in it; each reminder result; the wait at 23:59 and 24:01; two presses at once send one email; `last_emailed_at` unset after failed and skipped sends; combined email drops settled lines and is skipped when none are left; guest lines each carry their own link and no link is stored in the queue row; address changed while queued, and resend after a change; daily job: one, two, twice in a day, one paid between runs; report sent twice with one id, and with that id by someone else; link valid at 200 days while owed, dead 91 days after the later of due date and settlement; a corrected address emailed at once while the old row is queued; the same report id with a changed amount refused; acknowledgment refused for another person's, pending, declined and waiver-only payments, for member and link; reversed wording; no payer name or admin note.
+- End to end, with two methods seeded: pick the second, fail validation, send, and the report names the second (B1); declined, then resubmitted; remind one, remind all; open and print an acknowledgment as member and guest; copy with the clipboard blocked; `navigator.share` stubbed for success, closed and failed.
+- Changed on purpose: strings in `e2e/happy-path.spec.ts`, `tests/statement-view.test.ts:19`, `tests/payment-request.test.ts`, `tests/scheduler.test.ts`, `tests/email-relevance.test.ts`, `tests/ambag-display.test.ts`, `tests/partial-payments.test.ts`, `tests/share-token.test.ts:108` and `tests/share-report.test.ts:95` (unpaid links no longer end), `tests/contract/partial-payments.contract.test.ts:1519` (a second email while the first is queued).
+- Docs: `docs/{authentication,email,payments,billing,database,architecture}.md`, guide, privacy page, README, PROJECT_LOG.
+- Shots at every state above, paired with `.shots/before/`.
+
+### Skills
+`AGENTS.md` (read the bundled Next docs on forms, server actions, `revalidatePath` and dynamic routes first; no `loading.tsx` under `/s/[token]`, it turns not-found into 200), `DESIGN.md` (one candy button per screen, 44px targets, status is word plus icon plus colour), `PRODUCT.md`; `security-review` (private links, authorization), `frontend-a11y` (radio group, live messages), `mobile-native` (share, touch), `database-migrations`, `e2e-testing`.
+
+**Baseline.** `.shots/before/`; how to seed and reshoot is in `.shots/seed/README.md`.
+
+### Agreed after the build
+- The pay page keeps "Pay from your own wallet or bank app using one of these, then come back here.", which sketch M3 left out by mistake (user).
+- The amount and transfer-note copy boxes are on the pay page and private link only, not the statement page (user).
+- Kept (user): "Back" links on the acknowledgment pages, "Who still owes" above "Late fees building up", the guide step "Chase what's still owed", the privacy line about reminder dates.
+
+### Changed during verify
+- The reversed notice offers "Resubmit payment", unless what was undone was a waiver.
+- A waiver recorded on its own shows on the acknowledgment of the statement's newest payment.
+- The ambag card's reminder action moved to `app/admin/statements/actions.ts` (`remindStatementAction`).
+- From the follow-ups (user): a resend with an edited date, "Paid using" or note is refused like any other change; Members has "Change email" for guests who already have an address.
+- Contract: `docs/contracts/reminders-and-reports.md`. Follow-ups: `.shots/follow-ups.md`.
+
+### Plan check
+Plan-critic confirmed bugs B1 to B8 in the code. Its 23 fixes are in the text above; its three questions became D8, the wording of D2 and the Safari assumption.
+
+### You need to do
+- [ ] Still open from slice 2, before deploying: Admin, Settings, "Back up now", and keep a copy off the server.
+- [ ] After deploying: try Share from your phone once, over https (it does not appear on plain http).

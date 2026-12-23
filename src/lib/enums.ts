@@ -21,8 +21,11 @@ export const EMAIL_TYPES = [
   "ADMIN_DUPLICATE_ATTEMPT",
   "PAYMENT_DETAILS_CHANGED",
   "BILL_UPDATED",
+  "REMINDER",
   "TEST",
 ] as const;
+/** The emails that ask for money: they count towards "last emailed" and the wait between reminders. */
+export const ASKING_EMAIL_TYPES = ["SOA_GENERATED", "DUE_TOMORROW", "DUE_TODAY", "OVERDUE", "BILL_UPDATED", "REMINDER"] as const satisfies readonly (typeof EMAIL_TYPES)[number][];
 // SENT = accepted by SMTP; we never claim DELIVERED (no delivery receipts).
 // SKIPPED = no longer worth sending by the time it came up (paid meanwhile, member deactivated): never sent.
 export const EMAIL_STATUSES = ["PENDING", "SENDING", "SENT", "FAILED", "SKIPPED"] as const;

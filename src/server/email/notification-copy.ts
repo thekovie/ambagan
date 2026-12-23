@@ -14,6 +14,7 @@ export const NOTIFICATION_TYPES = [
   "ADMIN_DUPLICATE_ATTEMPT",
   "PAYMENT_DETAILS_CHANGED",
   "BILL_UPDATED",
+  "REMINDER",
   "TEST",
 ] as const satisfies readonly EmailType[];
 
@@ -60,7 +61,18 @@ export interface NotificationPayload {
   changed?: string;
   /** Details change: who changed it. */
   actorName?: string;
+  /** REMINDER as queued: the statement ids, comma separated. */
+  statementIds?: string;
+  /** REMINDER as sent: one per statement still owed, `amount` above being their total. Never stored. */
+  lines?: StatementFacts[];
+  /** REMINDER as sent: "1" for a reader with no account, whose lines each carry their own link. */
+  guest?: string;
 }
+
+/** One statement's share of a REMINDER. */
+export type StatementFacts = Pick<NotificationPayload, "subscription" | "period" | "isBill" | "amount" | "total" | "penalty" | "dueDate" | "reference" | "path"> & {
+  overdue?: string;
+};
 
 export interface NotificationCopy {
   subject: string;
@@ -68,24 +80,25 @@ export interface NotificationCopy {
   body: string[];
   facts: [label: string, value: string][];
   cta?: { label: string; path: string };
+  links?: { label: string; path: string }[];
 }
 
-const subjectLine = (p: NotificationPayload) => [p.subscription, p.period].filter(Boolean).join(" ");
+const subjectLine = (p: StatementFacts) => [p.subscription, p.period].filter(Boolean).join(" ");
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** "₱75.50", or "₱200.00 left of ₱500.00" once partly paid. */
-const owed = (p: NotificationPayload) => (p.total ? `${p.amount} left of ${p.total}` : `${p.amount}`);
+const owed = (p: StatementFacts) => (p.total ? `${p.amount} left of ${p.total}` : `${p.amount}`);
 
 /** "your Spotify October 2026 share of ₱75.50" for a plan, "your ambag for Dinner (₱300.00)" for a bill. */
-const yourShare = (p: NotificationPayload) =>
+const yourShare = (p: StatementFacts) =>
   p.isBill
     ? `your ambag for ${subjectLine(p)} (${owed(p)})`
     : p.total
       ? `your ${subjectLine(p)} share (${owed(p)})`
       : `your ${subjectLine(p)} share of ${p.amount}`;
 
-function factsOf(p: NotificationPayload): [string, string][] {
+function factsOf(p: StatementFacts): [string, string][] {
   const rows: [string, string | undefined][] = [
     [p.isBill ? "Ambag" : "Plan", p.subscription],
     ["Month", p.period],
@@ -95,6 +108,30 @@ function factsOf(p: NotificationPayload): [string, string][] {
     ["Statement", p.reference],
   ];
   return rows.filter((row): row is [string, string] => Boolean(row[1]));
+}
+
+const REPORT_HINT = "Paid already? Report it so the admin can check and mark it done.";
+
+/** One line left reads like a single reminder; several are listed, a guest's each with its own link. */
+function reminderCopy(p: NotificationPayload): NotificationCopy {
+  const lines = p.lines ?? [];
+  const base = { subject: "Still to pay on Ambagan", heading: "Still to pay" };
+  const when = (line: StatementFacts) => `${line.overdue ? "was due" : "due"} ${line.dueDate}`;
+  if (lines.length === 1) {
+    const [line] = lines;
+    return {
+      ...base,
+      body: [`${capitalize(yourShare(line))} ${line.overdue ? "was" : "is"} due ${line.dueDate}.`, ...(line.overdue ? [REPORT_HINT] : [])],
+      facts: factsOf(line),
+      cta: { label: line.overdue ? "Pay or report it" : "Pay now", path: line.path ?? "/dashboard" },
+    };
+  }
+  const body = [lines.length ? `You still have ${p.amount} to pay on Ambagan.` : "You still have something to pay on Ambagan."];
+  const label = (line: StatementFacts) => `${owed(line)}, ${when(line)}`;
+  if (p.guest) {
+    return { ...base, body, facts: [], links: lines.map((line) => ({ label: `${subjectLine(line)}: ${label(line)}`, path: line.path ?? "" })) };
+  }
+  return { ...base, body, facts: lines.map((line) => [subjectLine(line), label(line)]), cta: { label: "See what you owe", path: "/dashboard" } };
 }
 
 /** The words for every notification. Plain strings only: the renderer is responsible for escaping. */
@@ -145,10 +182,7 @@ export function copyFor(type: NotificationType, p: NotificationPayload): Notific
       return {
         subject: `Overdue: ${what} (${owed(p)})`,
         heading: "This one is overdue",
-        body: [
-          `${capitalize(yourShare(p))} was due ${p.dueDate}.`,
-          "Paid already? Report it so the admin can check and mark it done.",
-        ],
+        body: [`${capitalize(yourShare(p))} was due ${p.dueDate}.`, REPORT_HINT],
         facts,
         cta: { label: "Pay or report it", path: statementPath },
       };
@@ -196,10 +230,10 @@ export function copyFor(type: NotificationType, p: NotificationPayload): Notific
         body: [
           `The admin couldn't confirm your ${p.amount} payment for ${what}.`,
           `Their note: ${p.reason}`,
-          "If you did pay, report it again with the right details and it'll be checked again.",
+          "If you did pay, resubmit it with the right details and it'll be checked again.",
         ],
         facts,
-        cta: { label: "Report it again", path: statementPath },
+        cta: { label: "Resubmit payment", path: statementPath },
       };
     case "PAYMENT_REVERSED":
       if (p.waived) {
@@ -260,6 +294,8 @@ export function copyFor(type: NotificationType, p: NotificationPayload): Notific
         facts,
         cta: { label: "See your share", path: statementPath },
       };
+    case "REMINDER":
+      return reminderCopy(p);
     case "TEST":
       return {
         subject: "ambagan test email",

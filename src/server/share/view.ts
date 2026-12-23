@@ -32,7 +32,7 @@ export interface ShareLinkView {
   /** Where they can send the money: only the accounts switched on. */
   methods: ShareMethod[];
   /** Their most recent payment row, so the page can say why it was declined or reversed. */
-  latestPayment: { status: PaymentStatus; amountMinor: number; declineReason: string | null; reversalReason: string | null; submittedAt: Date } | null;
+  latestPayment: { id: string; status: PaymentStatus; amountMinor: number; declineReason: string | null; reversalReason: string | null; submittedAt: Date } | null;
 }
 
 /** Everything a private-link page needs for one statement. The caller has already verified the link. */

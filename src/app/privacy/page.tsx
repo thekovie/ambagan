@@ -70,13 +70,17 @@ export default function PrivacyPage() {
               <strong>Your bills:</strong> monthly statements, ambag (split bill) shares, amounts, due dates and any late fees.
             </li>
             <li>
-              <strong>Payment reports you send:</strong> the reference number, amount, the app you paid from, the date and time, and a note if
+              <strong>Payment reports you send:</strong> the reference number, amount, what you paid using, the date and time, and a note if
               you add one. The admin uses these to check that the money arrived.
             </li>
             <li>
               <strong>Payments the admin records for you,</strong> such as cash: the amount, and if the admin adds them, how and when you
               paid, the reference number, the name of someone who paid for you and a private note. Any amount waived, and why a payment was
               undone, are kept too.
+            </li>
+            <li>
+              <strong>Reminders:</strong> for each bill, when it was last emailed to you and when the admin last copied or shared a message
+              about it.
             </li>
             <li>
               <strong>Sign-in details:</strong> one-time sign-in codes and links, and a session while you are signed in.

@@ -1,21 +1,22 @@
-import { TriangleAlert } from "lucide-react";
 import { eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Wordmark } from "@/components/brand/wordmark";
-import { PaymentMethodsList, methodCard } from "@/components/payment-methods-list";
+import { ApprovedPayments } from "@/components/approved-payments";
+import { DetailsList, Letterhead } from "@/components/letterhead";
+import { PaymentMethodsList } from "@/components/payment-methods-list";
+import { PaymentNotice } from "@/components/payment-notice";
 import { ShareBreakdown } from "@/components/share-breakdown";
 import { PrintButton } from "@/components/print-button";
 import { Sticker } from "@/components/sticker";
 import { StatementAction } from "@/components/statement-action";
 import { formatLongDate } from "@/lib/dates";
+import { methodCard } from "@/lib/method-card";
 import { formatMinor } from "@/lib/money";
-import { reversedNotice } from "@/lib/payment-entry";
+import { paymentNotice } from "@/lib/payment-entry";
 import { differenceNote, isPartlyPaid } from "@/lib/settlement";
 import { STATUS_META } from "@/lib/status";
 import { effectiveStatus, shownStatus, stickerProps } from "@/lib/statement-view";
-import { cn } from "@/lib/utils";
 import { requireUser } from "@/server/auth/session";
 import { buildingPenaltyFor } from "@/server/billing/penalty";
 import { periodLabel } from "@/server/billing/period";
@@ -24,7 +25,7 @@ import { getStatementForUser } from "@/server/billing/statements";
 import { getDb } from "@/server/db/client";
 import { subscriptions } from "@/server/db/schema";
 import { listMethodsForStatement } from "@/server/payments/methods";
-import { latestPaymentOf, settlementFor } from "@/server/payments/received";
+import { approvedPayments, latestPaymentOf, settlementFor } from "@/server/payments/received";
 import { PageTransition } from "@/components/page-transition";
 
 export const metadata: Metadata = { title: "Statement" };
@@ -45,7 +46,15 @@ export default async function StatementPage({ params }: PageProps<"/statements/[
   const methods = payable ? listMethodsForStatement(db, statement) : [];
   const settlement = settlementFor(db, statement);
   const difference = differenceNote(settlement, statement.currency);
-  const reversed = payable ? reversedNotice(latestPaymentOf(db, statement.id)) : null;
+  const notice = paymentNotice({
+    status: shown,
+    latest: latestPaymentOf(db, statement.id),
+    receivedMinor: settlement.receivedMinor,
+    outstandingMinor: statement.outstandingMinor,
+    currency: statement.currency,
+  });
+  const payments = approvedPayments(db, statement.id);
+  const newest = payments.at(-1);
   const building = buildingPenaltyFor(db, statement.id);
 
   const details: [string, string][] = [
@@ -77,10 +86,9 @@ export default async function StatementPage({ params }: PageProps<"/statements/[
     <PageTransition>
       <div className="flex flex-col gap-6">
         {/* Print-only letterhead; the on-screen strip below is hidden when printing. */}
-        <div className="hidden items-center justify-between border-b border-border pb-4 print:flex">
-          <Wordmark />
+        <Letterhead className="hidden print:flex">
           <p className="font-display text-title">Statement of Account</p>
-        </div>
+        </Letterhead>
 
         <header className="print:hidden">
           <Link href="/statements" className="text-sm font-semibold text-muted-foreground underline underline-offset-4">
@@ -93,12 +101,12 @@ export default async function StatementPage({ params }: PageProps<"/statements/[
           <StatementAction statement={statement} omitView />
         </Sticker>
 
-        {reversed ? (
-          <p role="note" className="flex max-w-2xl items-start gap-3 rounded-2xl bg-st-butter p-4 font-semibold text-st-ink print:hidden">
-            <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-            <span className="min-w-0 break-words">{reversed}</span>
-          </p>
-        ) : null}
+        <PaymentNotice
+          notice={notice}
+          resubmitHref={`/pay/${statement.id}`}
+          acknowledgmentHref={newest ? `/payments/${newest.id}` : undefined}
+          className="max-w-2xl print:hidden"
+        />
 
         {building && payable ? (
           <p role="note" className="max-w-2xl rounded-2xl border border-border bg-st-butter p-4 font-semibold text-st-ink print:hidden">
@@ -117,14 +125,7 @@ export default async function StatementPage({ params }: PageProps<"/statements/[
           <h2 id="details" className="font-display text-title">
             Statement details
           </h2>
-          <dl className="divide-y divide-border">
-            {details.map(([label, value]) => (
-              <div key={label} className="flex flex-col gap-1 py-3 sm:flex-row sm:justify-between sm:gap-6">
-                <dt className="text-sm font-semibold text-muted-foreground">{label}</dt>
-                <dd className={cn("font-bold sm:text-right", label === "Reference" && "font-mono text-sm")}>{value}</dd>
-              </div>
-            ))}
-          </dl>
+          <DetailsList rows={details} mono={["Reference"]} />
         </section>
 
         {payable && (plan?.paymentInstructions || methods.length > 0) ? (
@@ -136,6 +137,8 @@ export default async function StatementPage({ params }: PageProps<"/statements/[
             <PaymentMethodsList methods={methods.map(methodCard)} />
           </section>
         ) : null}
+
+        <ApprovedPayments payments={payments} currency={statement.currency} base="/payments" className="max-w-2xl print:hidden" />
 
         <div>
           <PrintButton />

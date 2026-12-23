@@ -45,14 +45,15 @@ ambagan is the boring, friendly fix:
 | | |
 |---|---|
 | **Monthly statements** | Every active member gets a statement on the plan's issue day (default the 1st, due the 10th), plus an email. Someone who joins after the due day starts next month. |
-| **Report, then verify** | Members pay outside the app, then report the reference number, amount, time and the app they paid from. You see what they owed next to what they claim, then approve or decline (a decline needs a reason, and they can report again). |
+| **Report, then verify** | Members pay outside the app, then report the reference number, amount, time and what they paid using. You see what they owed next to what they claim, then approve or decline (a decline needs a reason, and they can report again). |
 | **Mark as paid** | Record cash or other money nobody reported, in full or in part. Waive what you let go, and undo a mistake with a reason: nothing is deleted. |
 | **Receipt scanning** | Optional, in-browser OCR ([Tesseract.js](https://github.com/naptha/tesseract.js)) fills the form from a screenshot. Every field is shown for the member to check. |
 | **Ambag** | One-off bills you fronted, such as dinner or a gift. Split equally, by shares, by percent, by exact amounts or by receipt items. |
 | **Friends without an account** | Add someone with just a name and they pay through a private link that only they have. |
 | **Late penalties** | Optional per plan: an amount every N days late, with an optional cap. Counting stops when they report paying, it rolls onto the next monthly statement, and you can waive any of it. |
 | **Your payment methods** | Add GCash, Maya, a bank or anything else yourself, with account details and a QR code. Nothing is hard-coded. |
-| **Reminders** | Friendly emails the day before, the day of and weekly once overdue, to people who still owe and nobody else. |
+| **Reminders** | Friendly emails the day before, the day of and weekly once overdue, to people who still owe and nobody else. Or send one yourself, by email or as a ready-made chat message. |
+| **Payment acknowledgments** | A page for each confirmed payment, to print or share. Not an official receipt. |
 | **Built-in guide** | A short "How it works" page and a welcome card for new members, written for their role. |
 | **Privacy by design** | A plain-language privacy page under the Philippine Data Privacy Act (RA 10173), and an admin tool to erase a former member's personal data. |
 | **Looks good on a phone** | Mobile-first with a floating dock, light and dark themes, a themed 404 and loading states. |
@@ -116,7 +117,7 @@ ambagan is the boring, friendly fix:
 1. **Invite.** You invite friends by email. Sign-in is a 6-digit code emailed to them.
 2. **Statement.** Each month (Asia/Manila), every active member gets a statement and an email. Default is PHP 50.00 due on the 10th, and you set the real amount per plan.
 3. **Pay.** The member opens the statement, pays one of your payment methods in their own app, then reports it. **Scan receipt** can read the reference, amount and time from a screenshot, inside the browser.
-4. **Verify.** The statement shows **Waiting for check**. You find the transaction in your own account and approve or decline. A statement becomes paid only when you approve a report or record the payment yourself.
+4. **Verify.** The statement shows **Awaiting confirmation**. You find the transaction in your own account and approve or decline. A statement becomes paid only when you approve a report or record the payment yourself.
 5. **Done.** Everyone is emailed at each step. Reminders go only to people who still owe.
 
 ## Run it

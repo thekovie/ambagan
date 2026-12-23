@@ -16,7 +16,7 @@ describe("statementDateLabel", () => {
   it("says what the date means for each status", () => {
     expect(statementDateLabel(base)).toBe("Due Sat, Oct 10");
     expect(statementDateLabel({ ...base, status: "OVERDUE" })).toBe("Was due Sat, Oct 10");
-    expect(statementDateLabel({ ...base, status: "UNDER_VERIFICATION" })).toBe("Awaiting verification");
+    expect(statementDateLabel({ ...base, status: "UNDER_VERIFICATION" })).toBe("Awaiting confirmation");
     expect(statementDateLabel({ ...base, status: "PAID" })).toBe("Settled");
     expect(statementDateLabel({ ...base, status: "CANCELLED", cancelledAt: new Date("2026-10-03T02:00:00Z") })).toBe("Cancelled Sat, Oct 3");
   });

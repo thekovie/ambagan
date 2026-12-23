@@ -21,6 +21,8 @@ Backed by the database: partial unique indexes allow **one pending payment per s
 
 Validation: the date must survive a round trip (JavaScript silently rolls Sep 31 forward to Oct 1, so impossible dates are explicitly rejected); amount greater than 0 and at most PHP 1,000,000; reference 6+ alphanumerics (letters, digits, spaces, dashes, dots and underscores); transaction time not more than 24 h ahead and within 180 days; sending app 1-40 characters; note up to 300.
 
+**Sending a report twice.** The pay page carries a `submissionId` made on the server, used as the payment's id. A retry with the same id and the same details succeeds without writing anything, and is checked before every other rule (the first try already changed what they test). Different details, or a report declined or reversed since, are refused ("Your first report already arrived"), and anyone else gets "not found". A refused report writes nothing, so its id can be used again.
+
 ## Verification (`approvePayment` / `declinePayment`)
 
 Admin page `/admin/payments` shows, per pending report: what the statement owes vs. what the member says they sent, which account to look in, the sending app, the reference (copyable), the time they gave, their note, earlier declined attempts for the same statement, and whether the reference was declined before or was on a payment that was undone. The page states plainly that no receipt is stored, so the transaction in the admin's own account is the evidence.
@@ -30,7 +32,7 @@ Admin page `/admin/payments` shows, per pending report: what the statement owes 
 - **Amount:** the admin can correct the amount to what arrived; the member's figure is kept in `reported_minor`. If less arrived than is owed, the admin must choose "still owed" or "waive the rest". Waiving or accepting more needs a reason (3 to 200 characters, enforced on the server); leaving the rest owed doesn't.
 - The status check is repeated inside the UPDATE, so two admins cannot both decide the same payment.
 
-**Decline:** needs a reason (3 to 300 characters, shown to the member). The original submission is preserved, the payment becomes `DECLINED`, the statement goes back to `UNPAID` (or `OVERDUE` if its due day has passed), and the member can report again, even with the same reference. A repeated decline is a no-op; an approved payment cannot be declined.
+**Decline:** needs a reason (3 to 300 characters, shown to the member). The original submission is preserved, the payment becomes `DECLINED`, the statement goes back to `UNPAID` (or `OVERDUE` if its due day has passed), and the member can resubmit it, even with the same reference. A repeated decline is a no-op; an approved payment cannot be declined.
 
 Both actions need a two-step confirm in the UI.
 
@@ -48,8 +50,12 @@ A statement's balance is its amount minus everything approved (received plus wai
 
 ## Member views
 
-- `/payments`: history with status (Waiting for check / Approved / Declined / Reversed), who recorded it, the decline or reversal reason and a "Report it again" link. Payer names and admin notes are never shown to members or guests.
+- `/payments`: history with status (Awaiting confirmation / Approved / Declined / Reversed), who recorded it, the decline or reversal reason a "Resubmit payment" link, and a "Payment acknowledgment" link for approved payments. Payer names and admin notes are never shown to members or guests.
 - Statement pages show the contextual action per status (Submit payment, View submission, View payment details).
+
+**Paying.** The pay page and private link (`components/pay-flow.tsx`) pick the method first; only its account details, QR and instructions show, and the report names the same method. The amount and statement reference have Copy buttons. One notice (`paymentNotice` in `lib/payment-entry.ts`) says where the latest payment stands on the statement page, pay page and private link; the statement page and private link also list approved payments.
+
+**Acknowledgment** (`payments/acknowledgment.ts`, `/payments/[id]` and `/s/[token]/payments/[id]`). One approved or reversed payment with money, read for its owner or for the private link of its statement. Pending, declined and waiver-only rows are not found, and the payer's name and admin's note are never selected.
 
 ## Tests
 

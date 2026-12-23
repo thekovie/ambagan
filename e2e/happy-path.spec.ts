@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { endResendCooldown, makeStatementLate, startBillingThisMonth } from "./db";
+import { endReminderWait, endResendCooldown, makeStatementLate, startBillingThisMonth } from "./db";
 import { codeIn, linkIn, matchingMails, waitForMail } from "./mail";
 
 const BASE_URL = "http://localhost:3100";
@@ -224,7 +224,7 @@ test("a member is invited, pays with a scanned receipt, and the admin verifies i
     await member.getByRole("button", { name: "Send for checking" }).click();
     await expect(member.getByText("Payment sent")).toBeVisible();
     await expect(member).toHaveURL(/\/payments$/);
-    await expect(member.getByText("Waiting for check")).toBeVisible();
+    await expect(member.getByText("Awaiting confirmation")).toBeVisible();
   });
 
   await test.step("emails go out: a confirmation to the member and a verification request to the admin", async () => {
@@ -317,7 +317,7 @@ test("a member is invited, pays with a scanned receipt, and the admin verifies i
     await expect(admin.getByText("Saved, and emailed to tito@e2e.test.")).toBeVisible();
     const request = await waitForMail("tito@e2e.test", /Your ambag for Karaoke night/);
     expect(linkIn(request, `${BASE_URL}/s/`)).toMatch(/\/s\//);
-    await expect(titoRow.getByRole("button", { name: /Email request/ })).toBeVisible();
+    await expect(titoRow.getByRole("button", { name: /Email reminder/ })).toBeVisible();
 
     // The guest's link, copied the way the admin would.
     await admin.getByRole("button", { name: "Copy link for Tito Boy" }).click();
@@ -332,7 +332,7 @@ test("a member is invited, pays with a scanned receipt, and the admin verifies i
     await expect(guest.locator("body")).not.toContainText("Ana");
     await guest.getByLabel("Reference number").fill("TITO 1234 5678");
     await guest.getByRole("button", { name: "Send for checking" }).click();
-    await expect(guest.getByText(/Sent\. The admin will check/)).toBeVisible();
+    await expect(guest.getByText(/You reported ₱200\.00 on .+ The admin will check that the money arrived\./)).toBeVisible();
 
     // The admin verifies it like any other payment, and the guest's page then reads as settled.
     await admin.goto("/admin/payments");
@@ -350,7 +350,7 @@ test("a member is invited, pays with a scanned receipt, and the admin verifies i
     await admin.goto("/admin/ambag");
     await expect(admin.getByRole("heading", { level: 1, name: "Ambag" })).toBeVisible();
     await admin.getByRole("link", { name: /Karaoke night/ }).click();
-    await admin.getByRole("button", { name: "New link for Tito Boy" }).click();
+    await admin.getByRole("button", { name: "Regenerate private link for Tito Boy" }).click();
     await admin.getByRole("button", { name: /Sure\? The old link stops working/ }).click();
     await expect.poll(async () => (await guest.goto(link))?.status()).toBe(404);
     await guest.context().close();
@@ -553,6 +553,188 @@ test("a member is invited, pays with a scanned receipt, and the admin verifies i
       // Its top, with the person's name, is clear of the sticky header.
       const header = await admin.getByRole("banner").boundingBox();
       await expect.poll(async () => (await card.boundingBox())!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
+    });
+  });
+
+  await test.step("two ways to pay: the pick is kept after an error, a decline is resubmitted, and both people get an acknowledgment", async () => {
+    await admin.goto("/admin/payments");
+    await admin.getByRole("button", { name: /Money arrived: approve/ }).click();
+    await admin.getByRole("button", { name: /Sure\? Mark paid/ }).click();
+    await expect(admin.getByText("Waiting for you (0)")).toBeVisible();
+
+    await admin.goto("/admin/settings");
+    await admin.getByLabel("Add a payment method").fill("Maya");
+    await admin.getByRole("button", { name: "Add", exact: true }).click();
+    const maya = admin.getByRole("region", { name: "Maya" });
+    await maya.getByLabel("Account holder").fill("Kovie D.");
+    await maya.getByLabel("Account number or identifier").fill("09179999999");
+    await maya.getByLabel("Show this to members").check();
+    await maya.getByRole("button", { name: "Save" }).click();
+    await expect(admin.getByText("Saved", { exact: true })).toBeVisible();
+
+    await admin.goto("/admin/ambag/new");
+    await admin.getByLabel("Name it so friends recognise it").fill("Remind night");
+    await admin.getByLabel("Total you paid (₱)").fill("900");
+    await admin.getByRole("button", { name: "Next" }).click();
+    await admin.getByRole("checkbox", { name: "Ana Reyes" }).check();
+    await admin.getByText("Add a friend who has no account").click();
+    await admin.getByLabel("Name", { exact: true }).fill("Kuya Jun");
+    await admin.getByRole("button", { name: "Add friend" }).click();
+    await expect(admin.getByRole("checkbox", { name: /Kuya Jun/ })).toBeChecked();
+    await admin.getByRole("button", { name: "Next" }).click();
+    await admin.getByRole("button", { name: "Create ambag" }).click();
+    await expect(admin.getByRole("heading", { level: 1, name: "Remind night" })).toBeVisible();
+    const billPath = new URL(admin.url()).pathname;
+    const row = (name: string) => admin.getByRole("listitem").filter({ hasText: name }).first();
+    const subject = /Your ambag for Remind night/;
+    await waitForMail(MEMBER, subject);
+
+    await within("a bulk reminder says who it skipped, and one person can be reminded once the wait is over", async () => {
+      // The email is marked sent just after the server takes it: reload until the card says so.
+      await expect
+        .poll(async () => {
+          await admin.reload();
+          return row("Ana Reyes").getByText(/^Emailed /).count();
+        })
+        .toBe(1);
+      await admin.getByRole("button", { name: "Email everyone who still owes (2)" }).click();
+      await admin.getByRole("button", { name: "Sure? Email 2 people" }).click();
+      await expect(admin.getByText("Emailed 0. Skipped 2: 1 emailed in the last 24 hours, 1 has no email.")).toBeVisible();
+      endReminderWait(MEMBER);
+      const seen = matchingMails(MEMBER, subject).length;
+      await row("Ana Reyes").getByRole("button", { name: "Email reminder to Ana Reyes" }).click();
+      await expect(admin.getByText(`Emailed to ${MEMBER}.`)).toBeVisible();
+      await waitForMail(MEMBER, subject, 20_000, seen);
+    });
+
+    await within("a bulk reminder emails everyone who can be emailed", async () => {
+      await expect
+        .poll(async () => {
+          await admin.reload();
+          return row("Ana Reyes").getByText(/^Emailed /).count();
+        })
+        .toBe(1);
+      endReminderWait(MEMBER);
+      const seen = matchingMails(MEMBER, subject).length;
+      await admin.getByRole("button", { name: "Email everyone who still owes (2)" }).click();
+      await admin.getByRole("button", { name: "Sure? Email 2 people" }).click();
+      await expect(admin.getByText("Emailed 1. Skipped 1: 1 has no email.")).toBeVisible();
+      await waitForMail(MEMBER, subject, 20_000, seen);
+    });
+
+    await within("a blocked clipboard shows the message to copy by hand", async () => {
+      await admin.goto("/admin/statements");
+      await admin.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.reject(new Error("blocked")) } }));
+      const owes = admin.getByRole("region", { name: /Who still owes/ });
+      await owes.getByRole("button", { name: "Copy message for Ana Reyes" }).click();
+      await expect(owes.getByRole("textbox", { name: "Message for Ana Reyes" })).toHaveValue(/^Hi Ana! /);
+    });
+
+    await within("the share sheet: closed does nothing, a failure copies instead, success is noted", async () => {
+      const sharer = await admin.context().newPage();
+      await sharer.addInitScript(() => {
+        const w = window as unknown as { shareMode?: string; shared?: string };
+        Object.defineProperty(navigator, "share", {
+          configurable: true,
+          value: ({ text }: { text: string }) => {
+            w.shared = text;
+            if (w.shareMode === "closed") return Promise.reject(new DOMException("closed", "AbortError"));
+            return w.shareMode === "failed" ? Promise.reject(new Error("failed")) : Promise.resolve();
+          },
+        });
+      });
+      await sharer.goto(billPath);
+      const jun = sharer.getByRole("listitem").filter({ hasText: "Kuya Jun" }).first();
+      const share = jun.getByRole("button", { name: "Share for Kuya Jun" });
+      const mode = (value: string) => sharer.evaluate((v) => void Object.assign(window, { shareMode: v }), value);
+      await mode("closed");
+      await share.click();
+      await expect(jun.getByRole("textbox")).toHaveCount(0);
+      await expect(jun.getByText(/Message copied /)).toHaveCount(0);
+      await mode("failed");
+      await share.click();
+      await expect(jun.getByRole("button", { name: "Copied for Kuya Jun" })).toBeVisible();
+      expect(await sharer.evaluate(() => navigator.clipboard.readText())).toContain("Remind night");
+      await mode("ok");
+      await share.click();
+      await expect(jun.getByText(/Message copied /)).toBeVisible();
+      expect(await sharer.evaluate(() => (window as unknown as { shared: string }).shared)).toMatch(/\/s\//);
+      await sharer.close();
+    });
+
+    await member.goto("/statements");
+    await member.getByRole("link", { name: /Remind night/ }).click();
+    await member.getByRole("link", { name: /Pay now/ }).first().click();
+    const reference = member.getByLabel("Reference number");
+    const usingApp = member.getByLabel("Paid using");
+    const send = member.getByRole("button", { name: "Send for checking" });
+
+    await within("the second method stays picked through a refused send", async () => {
+      await member.getByRole("radio", { name: /Maya/ }).check();
+      await expect(member.getByText("Sent to Maya")).toBeVisible();
+      await usingApp.selectOption("Maya");
+      await reference.fill("AB1");
+      await send.click();
+      await expect(reference).toHaveAttribute("aria-invalid", "true");
+      await expect(member.getByRole("radio", { name: /Maya/ })).toBeChecked();
+      await expect(usingApp).toHaveValue("Maya");
+      await reference.fill("MAYA 1234 5678");
+      await send.click();
+      await expect(member).toHaveURL(/\/payments$/);
+    });
+
+    await admin.goto("/admin/payments");
+    await expect(admin.getByText("Look in your").locator("..")).toContainText("Maya");
+    await admin.getByText(/Couldn.t find it\? Decline/).click();
+    await admin.getByLabel("Reason (the member sees this)").fill("Not in my Maya");
+    await admin.getByRole("button", { name: "Decline payment" }).click();
+    await admin.getByRole("button", { name: "Sure? Decline" }).click();
+    await expect(admin.getByText("Waiting for you (0)")).toBeVisible();
+
+    await within("a declined report is resubmitted", async () => {
+      await member.goto("/statements");
+      await member.getByRole("link", { name: /Remind night/ }).click();
+      await expect(member.getByText("Your ₱300.00 report was declined: Not in my Maya.")).toBeVisible();
+      await member.getByRole("link", { name: "Resubmit payment" }).click();
+      await member.getByRole("radio", { name: /Maya/ }).check();
+      await reference.fill("MAYA 1234 5678");
+      await send.click();
+      await expect(member).toHaveURL(/\/payments$/);
+    });
+
+    await admin.goto("/admin/payments");
+    await admin.getByRole("button", { name: /Money arrived: approve/ }).click();
+    await admin.getByRole("button", { name: /Sure\? Mark paid/ }).click();
+    await expect(admin.getByText("Waiting for you (0)")).toBeVisible();
+
+    await within("the member opens and prints the acknowledgment", async () => {
+      await member.goto("/statements");
+      await member.getByRole("link", { name: /Remind night/ }).click();
+      await member.getByRole("link", { name: /Payment acknowledgment/ }).click();
+      await expect(member.getByRole("heading", { level: 1, name: "Payment acknowledgment" })).toBeVisible();
+      await expect(member.getByText(/not an official bank receipt or tax document/)).toBeVisible();
+      await expect(member.locator("dl")).toContainText("Maya");
+      await member.emulateMedia({ media: "print" });
+      await expect(member.locator(".dock")).toHaveCSS("display", "none");
+      await expect(member.getByRole("button", { name: /Print/ })).toBeHidden();
+      await member.emulateMedia({ media: "screen" });
+    });
+
+    await within("a guest opens the acknowledgment of a payment the admin recorded", async () => {
+      await admin.goto(billPath);
+      await row("Kuya Jun").locator("summary").filter({ hasText: "Mark as paid" }).click();
+      await row("Kuya Jun").getByRole("button", { name: /I received ₱300\.00/ }).click();
+      await expect(row("Kuya Jun").getByText("Paid", { exact: true })).toBeVisible();
+      await admin.getByRole("button", { name: "Copy link for Kuya Jun" }).click();
+      const guest = await newPage(browser, violations);
+      await guest.goto(await admin.evaluate(() => navigator.clipboard.readText()));
+      await guest.getByRole("link", { name: /Payment acknowledgment/ }).click();
+      await expect(guest.getByRole("heading", { level: 1, name: "Payment acknowledgment" })).toBeVisible();
+      await expect(guest.locator("dl")).toContainText("Not specified");
+      await expect(guest.getByText("Turn off headers and footers so your private link isn't printed.")).toBeVisible();
+      await guest.emulateMedia({ media: "print" });
+      await expect(guest.getByRole("link", { name: "Privacy policy" })).toBeHidden();
+      await guest.context().close();
     });
   });
 

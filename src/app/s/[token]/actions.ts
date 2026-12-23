@@ -29,7 +29,7 @@ export async function submitSharedPaymentAction(token: string, _prev: PaymentFor
     if (result.error === "INVALID_LINK") return { error: INVALID_LINK };
     if (result.error === "STATEMENT_CHANGED") return changedState(result.outstandingMinor, result.revision);
     if (result.error === "DUPLICATE_REFERENCE") return { errors: { transactionRef: PAYMENT_ERRORS.DUPLICATE_REFERENCE } };
-    return { error: refusalMessage(result.error, "reload") };
+    return { error: refusalMessage(result.error, "reload"), ...(result.error === "INVALID_DESTINATION" ? { methodGone: parsed.value.destinationMethodId } : {}) };
   }
 
   kickEmailQueue();

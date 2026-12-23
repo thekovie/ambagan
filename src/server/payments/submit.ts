@@ -15,7 +15,7 @@ export type SubmitResult =
       /** False when the member reported a different amount than is outstanding. */
       amountMatches: boolean;
     }
-  | { ok: false; error: "NOT_FOUND" | "NOT_PAYABLE" | "BEING_EDITED" | "INVALID_DESTINATION" | "DUPLICATE_REFERENCE" }
+  | { ok: false; error: "NOT_FOUND" | "NOT_PAYABLE" | "BEING_EDITED" | "INVALID_DESTINATION" | "DUPLICATE_REFERENCE" | "ALREADY_RECEIVED" }
   /** The ambag was edited since the form opened: `outstandingMinor` and `revision` are what it is now. */
   | { ok: false; error: "STATEMENT_CHANGED"; outstandingMinor: number; revision: number };
 
@@ -28,6 +28,26 @@ export function referenceInUse(db: Db, transactionRefNorm: string): Payment | un
     .from(payments)
     .where(and(eq(payments.transactionRefNorm, transactionRefNorm), notInArray(payments.status, ["DECLINED", "REVERSED"])))
     .get();
+}
+
+/** A report sent again with the id of one already saved. Before every other check: the first one changed what they test. */
+function replayed(t: Db, userId: string, input: PaymentInput): SubmitResult | null {
+  const saved = input.submissionId ? t.select().from(payments).where(eq(payments.id, input.submissionId)).get() : undefined;
+  if (!saved) return null;
+  if (saved.userId !== userId || saved.statementId !== input.statementId || saved.source !== "MEMBER") return { ok: false, error: "NOT_FOUND" };
+  // Declined or undone since: answering "sent" would hide that it has to be reported again.
+  const stands = saved.status === "PENDING" || saved.status === "APPROVED";
+  const same =
+    stands &&
+    (saved.reportedMinor ?? saved.amountMinor) === input.amountMinor &&
+    saved.transactionRefNorm === normalizeReference(input.transactionRef) &&
+    saved.destinationMethodId === input.destinationMethodId &&
+    saved.transactionDate?.getTime() === input.transactionDate.getTime() &&
+    saved.sendingApp === input.sendingApp &&
+    saved.notes === input.notes;
+  if (!same) return { ok: false, error: "ALREADY_RECEIVED" };
+  const owed = t.select({ n: statements.outstandingMinor }).from(statements).where(eq(statements.id, saved.statementId)).get();
+  return { ok: true, payment: saved, amountMatches: saved.amountMinor === owed?.n };
 }
 
 /**
@@ -43,6 +63,8 @@ export function submitPayment(db: Db, args: { userId: string; input: PaymentInpu
 
   return db.transaction((tx): SubmitResult => {
     const t = asDb(tx);
+    const before = replayed(t, userId, input);
+    if (before) return before;
     // Ownership is part of the query: someone else's statement is simply "not found".
     const statement = t
       .select()
@@ -83,6 +105,7 @@ export function submitPayment(db: Db, args: { userId: string; input: PaymentInpu
     const payment = t
       .insert(payments)
       .values({
+        id: input.submissionId,
         statementId: statement.id,
         userId,
         destinationMethodId: destination.id,

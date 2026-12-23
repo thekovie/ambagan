@@ -6,6 +6,7 @@ import { StatusPill } from "@/components/status-pill";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
+import { getEnv } from "@/env";
 import { formatDate } from "@/lib/dates";
 import { STATEMENT_STATUSES } from "@/lib/enums";
 import { formatMinor } from "@/lib/money";
@@ -18,6 +19,7 @@ import { periodLabel, RECENT_PERIOD_COUNT, recentPeriods } from "@/server/billin
 import { listStatements } from "@/server/billing/statements";
 import { getDb } from "@/server/db/client";
 import { pickableMethods } from "@/server/payments/methods";
+import { listWhoStillOwes } from "@/server/reminders/owes";
 import { listJobRuns, lastSuccessfulRun } from "@/server/jobs/runner";
 import { DAILY_JOB } from "@/server/jobs/schedule";
 import { listSubscriptions } from "@/server/subscriptions/service";
@@ -25,6 +27,7 @@ import { CancelStatement } from "./cancel-statement";
 import { DailyRunPanel } from "./daily-run-panel";
 import { GenerateForm } from "./generate-form";
 import { RemoveLateFee, WaivePenalty } from "./penalty-controls";
+import { WhoStillOwes } from "./who-owes";
 import { PageTransition } from "@/components/page-transition";
 
 export const metadata: Metadata = { title: "Statements" };
@@ -42,6 +45,7 @@ export default async function AdminStatementsPage({ searchParams }: PageProps<"/
 
   const rows = listStatements(db, { period, status, now });
   const methods = pickableMethods(db);
+  const appUrl = getEnv().APP_URL;
   const pending = listPendingPenalties(db);
   const plans = listSubscriptions(db)
     .filter((p) => p.isActive)
@@ -60,8 +64,10 @@ export default async function AdminStatementsPage({ searchParams }: PageProps<"/
 
         <DailyRunPanel runs={listJobRuns(db, DAILY_JOB, 5)} lastSuccess={lastSuccessfulRun(db, DAILY_JOB)} />
 
+        <WhoStillOwes debtors={listWhoStillOwes(db, { appUrl, now })} appUrl={appUrl} />
+
         {pending.length > 0 ? (
-          <section aria-labelledby="late-fees" className="sheet flex max-w-3xl flex-col gap-4 p-5 sm:p-6">
+          <section aria-labelledby="late-fees" className="sheet flex max-w-2xl flex-col gap-4 p-5 sm:p-6">
             <div>
               <h2 id="late-fees" className="font-display text-title">
                 Late fees building up ({pending.length})

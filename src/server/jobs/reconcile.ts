@@ -4,10 +4,10 @@ import { daysBetween, manilaDateKey, previousPeriod } from "@/server/billing/per
 import { accruePenalties } from "@/server/billing/penalty";
 import { markOverdue } from "@/server/billing/statements";
 import type { Db } from "@/server/db/client";
-import { statements, subscriptions } from "@/server/db/schema";
+import { emailLogs, statements, subscriptions } from "@/server/db/schema";
 import { pruneExpiredAuth } from "@/server/auth/cleanup";
-import { notifyStatementEvent } from "@/server/email/notify";
-import { pruneEmails } from "@/server/email/queue";
+import { notifyReminder, notifyStatementEvent } from "@/server/email/notify";
+import { pruneEmails, reminderStatementIds } from "@/server/email/queue";
 import { pruneJobRuns } from "./runner";
 
 /** A "new statement" email is still sent for a statement issued this recently (dedupe keeps it to once). */
@@ -45,6 +45,22 @@ function reminderFor(dueAt: Date, today: string): { type: "DUE_TOMORROW" | "DUE_
   return null;
 }
 
+type DueReminder = NonNullable<ReturnType<typeof reminderFor>> & { statement: typeof statements.$inferSelect };
+
+/** One person's reminders for today: one goes as its own notice, several are joined into one email. */
+function queueReminders(db: Db, userId: string, reminders: DueReminder[], today: string, now: Date): number {
+  const sent = (dedupeKey: string) => db.select({ payload: emailLogs.payload }).from(emailLogs).where(eq(emailLogs.dedupeKey, dedupeKey)).get();
+  const combinedKey = `DAILY:${userId}:${today}`;
+  const combined = sent(combinedKey);
+  const listed = new Set(combined ? reminderStatementIds(combined.payload) : []);
+  // A second run today must not repeat anything, whether it went alone or inside the combined email.
+  const fresh = reminders.filter((r) => !listed.has(r.statement.id) && !sent(`${r.key}:${r.statement.id}`));
+  if (fresh.length > 1 && !combined) {
+    return Number(notifyReminder(db, { userId, statementIds: fresh.map((r) => r.statement.id), dedupeKey: combinedKey, now }));
+  }
+  return fresh.filter((r) => notifyStatementEvent(db, { type: r.type, statement: r.statement, dedupeKey: `${r.key}:${r.statement.id}`, now })).length;
+}
+
 /**
  * The daily job. Every step is idempotent, so it is safe to run twice, to run late, or to run by hand:
  * 1. issue this month's statements for plans whose issue day has come (catching up after downtime),
@@ -68,6 +84,7 @@ export function reconcile(db: Db, now: Date): ReconcileSummary {
   const penaltiesUpdated = accruePenalties(db, now);
 
   let queued = 0;
+  const due = new Map<string, DueReminder[]>();
   const owing = db.select().from(statements).where(inArray(statements.status, ["UNPAID", "OVERDUE"])).all();
   for (const statement of owing) {
     // Only recent months are announced: a back-filled old month would read as news from the past.
@@ -75,10 +92,9 @@ export function reconcile(db: Db, now: Date): ReconcileSummary {
       queued += Number(notifyStatementEvent(db, { type: "SOA_GENERATED", statement, dedupeKey: `SOA_GENERATED:${statement.id}`, now }));
     }
     const reminder = reminderFor(statement.dueAt, today);
-    if (reminder) {
-      queued += Number(notifyStatementEvent(db, { type: reminder.type, statement, dedupeKey: `${reminder.key}:${statement.id}`, now }));
-    }
+    if (reminder) due.set(statement.userId, [...(due.get(statement.userId) ?? []), { ...reminder, statement }]);
   }
+  for (const [userId, reminders] of due) queued += queueReminders(db, userId, reminders, today, now);
 
   return {
     period,

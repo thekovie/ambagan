@@ -8,6 +8,7 @@ import { CopyField } from "@/components/copy-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { avatarClass } from "@/lib/avatar";
+import { keepValues } from "@/lib/keep-values";
 import { toastOnSuccess } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { erasePersonAction, resendInviteAction, setActiveAction, setGuestEmailAction, type MemberActionState } from "./actions";
@@ -51,7 +52,7 @@ interface MemberRowProps {
 export function MemberRow({ member, promote, plans }: MemberRowProps) {
   const [resend, resendAction, resending] = useActionState<MemberActionState, FormData>(guardAction(resendInviteAction), {});
   const [toggle, toggleAction] = useActionState<MemberActionState, FormData>(toastOnSuccess(guardAction(setActiveAction), () => `${member.name || member.email} ${member.isActive ? "deactivated" : "reactivated"}`), {});
-  const [emailState, saveEmailAction] = useActionState<MemberActionState, FormData>(guardAction(setGuestEmailAction), {});
+  const [emailState, saveEmailAction] = useActionState<MemberActionState, FormData>(toastOnSuccess(guardAction(setGuestEmailAction), `Email saved for ${member.name || member.email}`), {});
   const [eraseState, eraseAction] = useActionState<MemberActionState, FormData>(guardAction(erasePersonAction), {});
   const display = member.name || member.email;
   const needsInvite = member.isActive && !member.hasSignedIn && !member.isGuest;
@@ -158,6 +159,24 @@ export function MemberRow({ member, promote, plans }: MemberRowProps) {
           </form>
         )}
       </div>
+
+      {member.isGuest && member.isActive && member.hasRealEmail ? (
+        <details key={member.email} className="sm:pl-16">
+          <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-semibold text-muted-foreground underline underline-offset-4 marker:hidden">
+            Change email<span className="sr-only"> of {display}</span>
+          </summary>
+          <form action={saveEmailAction} onSubmit={keepValues(saveEmailAction)} className="mt-2 flex flex-wrap items-center gap-2">
+            <input type="hidden" name="userId" value={member.id} />
+            <Input name="email" type="email" inputMode="email" autoComplete="off" required defaultValue={member.email} aria-label={`Email for ${display}`} className="w-full sm:w-64" />
+            <Button type="submit" variant="secondary" size="sm" className="h-12">
+              Save email<span className="sr-only"> for {display}</span>
+            </Button>
+            <p className="w-full text-sm text-muted-foreground">
+              Did the wrong person get their private link? Open the ambag and press Regenerate private link, so the old one stops working.
+            </p>
+          </form>
+        </details>
+      ) : null}
 
       {/* Privacy: only for someone who has left. Their statements and payments stay, but stop saying who it was. */}
       {!member.isActive && !member.isSelf ? (

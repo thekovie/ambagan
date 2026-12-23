@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, gt, gte, inArray, lt, lte, max } from "drizzle-orm";
-import type { EmailStatus, EmailType } from "@/lib/enums";
+import { ASKING_EMAIL_TYPES, type EmailStatus, type EmailType } from "@/lib/enums";
 import { recordAudit } from "@/server/audit";
 import type { Db } from "@/server/db/client";
-import { emailLogs } from "@/server/db/schema";
+import { emailLogs, statements, users } from "@/server/db/schema";
 
 export type QueuedEmail = typeof emailLogs.$inferSelect;
 
@@ -95,8 +95,36 @@ export function claimDueEmails(db: Db, now: Date, limit: number): QueuedEmail[] 
  * SENT means the SMTP server accepted the message. We never claim "delivered": SMTP gives no
  * delivery confirmation.
  */
-export function markEmailSent(db: Db, id: string, now: Date): void {
-  db.update(emailLogs).set({ status: "SENT", sentAt: now, lastError: null }).where(eq(emailLogs.id, id)).run();
+export function markEmailSent(db: Db, id: string, now: Date, listed: string[] = []): void {
+  db.transaction((tx) => {
+    const t = asDb(tx);
+    const row = t.update(emailLogs).set({ status: "SENT", sentAt: now, lastError: null }).where(eq(emailLogs.id, id)).returning().get();
+    if (!row || listed.length === 0) return;
+    // Not if their address changed while this was going out: the new one hasn't been emailed.
+    const stillTheirs = t.select({ id: users.id }).from(users).where(eq(users.email, row.toEmail));
+    t.update(statements).set({ lastEmailedAt: now }).where(and(inArray(statements.id, listed), inArray(statements.userId, stillTheirs))).run();
+  }, { behavior: "immediate" });
+}
+
+/** The statements a queued REMINDER row lists; none for an unreadable or erased payload. */
+export function reminderStatementIds(payload: string): string[] {
+  try {
+    const ids = (JSON.parse(payload) as { statementIds?: unknown } | null)?.statementIds;
+    return typeof ids === "string" && ids ? ids.split(",") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Statements with an asking email still waiting to go to the person's current address. */
+export function statementsOnTheWay(db: Db): Set<string> {
+  const rows = db
+    .select({ statementId: emailLogs.statementId, payload: emailLogs.payload })
+    .from(emailLogs)
+    .innerJoin(users, and(eq(users.id, emailLogs.userId), eq(users.email, emailLogs.toEmail)))
+    .where(and(inArray(emailLogs.status, ["PENDING", "SENDING"]), inArray(emailLogs.type, [...ASKING_EMAIL_TYPES])))
+    .all();
+  return new Set(rows.flatMap((row) => (row.statementId ? [row.statementId] : reminderStatementIds(row.payload))));
 }
 
 /** The message was not sent because it stopped being relevant. Final: it is never retried. */
@@ -172,8 +200,8 @@ export interface ProcessResult {
   skipped: number;
 }
 
-/** What a sender returns: nothing when the message was sent, or a reason to skip it instead. */
-export type DeliverOutcome = void | { skip: string };
+/** What a sender returns: a reason to skip the message, or (once sent) the statements it asked money for. */
+export type DeliverOutcome = void | { skip: string } | { listed: string[] };
 
 /**
  * Sends everything that is due through `deliver`. A failure is recorded and retried later; it
@@ -190,9 +218,11 @@ export async function processQueue(
   for (const email of claimDueEmails(db, clock(), options.limit ?? 20)) {
     let failure: string | undefined;
     let skip: string | undefined;
+    let listed: string[] = [];
     try {
       const outcome = await deliver(email);
       if (outcome && "skip" in outcome) skip = outcome.skip;
+      else if (outcome) listed = outcome.listed;
     } catch (error) {
       failure = error instanceof Error ? error.message : String(error);
     }
@@ -204,7 +234,7 @@ export async function processQueue(
         markEmailSkipped(db, email.id, skip);
         result.skipped += 1;
       } else if (failure === undefined) {
-        markEmailSent(db, email.id, clock());
+        markEmailSent(db, email.id, clock(), listed);
         result.sent += 1;
       } else {
         result[markEmailFailed(db, email.id, failure, clock()) === "failed" ? "failed" : "retrying"] += 1;
@@ -230,9 +260,11 @@ export function resendEmail(db: Db, id: string, now: Date, actorId?: string): Re
   if (DIRECT_TYPES.includes(row.type)) return { ok: false, error: "NOT_RESENDABLE" };
   if (row.status === "PENDING" || row.status === "SENDING") return { ok: false, error: "STILL_ACTIVE" };
 
+  // Their address now: the one on the old row may be the typo that has since been corrected.
+  const person = row.userId ? db.select({ email: users.email }).from(users).where(eq(users.id, row.userId)).get() : undefined;
   const queued = enqueueEmail(db, {
     type: row.type,
-    toEmail: row.toEmail,
+    toEmail: person?.email ?? row.toEmail,
     subject: row.subject,
     payload: JSON.parse(row.payload) as Record<string, string>,
     dedupeKey: `${row.dedupeKey}#resend-${now.getTime()}`,

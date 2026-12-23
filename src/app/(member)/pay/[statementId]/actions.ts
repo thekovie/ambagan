@@ -19,7 +19,8 @@ export async function submitPaymentAction(_prev: PaymentFormState, formData: For
   if (!result.ok) {
     if (result.error === "STATEMENT_CHANGED") return changedState(result.outstandingMinor, result.revision);
     if (result.error === "DUPLICATE_REFERENCE") return { errors: { transactionRef: PAYMENT_ERRORS.DUPLICATE_REFERENCE } };
-    return { error: refusalMessage(result.error, "history"), ...(result.error === "NOT_PAYABLE" ? { showHistoryLink: true as const } : {}) };
+    const mayBeIn = result.error === "NOT_PAYABLE" || result.error === "ALREADY_RECEIVED";
+    return { error: refusalMessage(result.error, "history"), ...(mayBeIn ? { showHistoryLink: true as const } : {}), ...(result.error === "INVALID_DESTINATION" ? { methodGone: parsed.value.destinationMethodId } : {}) };
   }
 
   kickEmailQueue();

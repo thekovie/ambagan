@@ -8,7 +8,7 @@ export type StatusIcon = "circle-half" | "circle-dashed" | "hourglass" | "check"
 /** Every status carries a word and an icon: colour is never the only signal. */
 export const STATUS_META: Record<ShownStatus, { label: string; icon: StatusIcon }> = {
   UNPAID: { label: "Unpaid", icon: "circle-dashed" },
-  UNDER_VERIFICATION: { label: "Under verification", icon: "hourglass" },
+  UNDER_VERIFICATION: { label: "Awaiting confirmation", icon: "hourglass" },
   PAID: { label: "Paid", icon: "check" },
   PARTLY_PAID: { label: "Partly paid", icon: "circle-half" },
   OVERDUE: { label: "Overdue", icon: "alert-triangle" },

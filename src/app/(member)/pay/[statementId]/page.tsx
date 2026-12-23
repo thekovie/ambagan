@@ -1,18 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PaymentMethodsList, methodCard } from "@/components/payment-methods-list";
+import { PayFlow } from "@/components/pay-flow";
+import { PaymentNotice } from "@/components/payment-notice";
 import { Sticker } from "@/components/sticker";
 import { toLocalInputValue } from "@/lib/dates";
+import { methodCard } from "@/lib/method-card";
+import { paymentNotice } from "@/lib/payment-entry";
 import { effectiveStatus, stickerProps } from "@/lib/statement-view";
 import { requireUser } from "@/server/auth/session";
 import { getStatementForUser } from "@/server/billing/statements";
 import { getDb } from "@/server/db/client";
 import { listMethodsForStatement } from "@/server/payments/methods";
+import { approvedPayments, latestPaymentOf, settlementFor } from "@/server/payments/received";
 import { submitPaymentAction } from "./actions";
 import { editStatusFor } from "@/server/bills";
 import { EditLockBanner } from "./edit-lock-banner";
-import { PaymentForm } from "./payment-form";
 import { PageTransition } from "@/components/page-transition";
 
 export const metadata: Metadata = { title: "Report a payment" };
@@ -28,6 +31,15 @@ export default async function PayPage({ params }: PageProps<"/pay/[statementId]"
   const payable = shown === "UNPAID" || shown === "OVERDUE";
   const methods = listMethodsForStatement(db, statement);
   const edit = editStatusFor(db, statement);
+  const latest = latestPaymentOf(db, statement.id);
+  const notice = paymentNotice({
+    status: shown,
+    latest,
+    receivedMinor: settlementFor(db, statement).receivedMinor,
+    outstandingMinor: statement.outstandingMinor,
+    currency: statement.currency,
+  });
+  const newest = approvedPayments(db, statement.id).at(-1);
 
   return (
     <PageTransition>
@@ -43,6 +55,8 @@ export default async function PayPage({ params }: PageProps<"/pay/[statementId]"
 
         <Sticker compact {...stickerProps(statement)} />
 
+        <PaymentNotice notice={notice} resubmitHref="#report" acknowledgmentHref={newest ? `/payments/${newest.id}` : undefined} />
+
         {!payable ? (
           <p className="text-muted-foreground">
             This statement isn&apos;t waiting for a payment right now.{" "}
@@ -56,32 +70,20 @@ export default async function PayPage({ params }: PageProps<"/pay/[statementId]"
             The admin hasn&apos;t set up a payment method yet, so there&apos;s nowhere to report a payment to. Please ask them to add one.
           </p>
         ) : (
-          <>
-            <section aria-labelledby="where" className="sheet flex flex-col gap-4 p-5 sm:p-6">
-              <h2 id="where" className="font-display text-title">
-                1. Send the money
-              </h2>
-              <p className="text-muted-foreground">Pay from your own wallet or bank app using one of these, then come back here.</p>
-              <PaymentMethodsList methods={methods.map(methodCard)} />
-            </section>
-
-            <section aria-labelledby="report" className="sheet flex flex-col gap-4 p-5 sm:p-6">
-              <h2 id="report" className="font-display text-title">
-                2. Tell us what you sent
-              </h2>
-              <PaymentForm
-                statementId={statement.id}
-                currency={statement.currency}
-                outstandingMinor={statement.outstandingMinor}
-                action={submitPaymentAction}
-                uncertain="history"
-                edit={edit}
-                statusUrl={statement.billId ? `/api/statements/${statement.id}/edit-status` : undefined}
-                methods={methods.map((m) => ({ id: m.id, label: m.label, accountName: m.accountName }))}
-                defaultDate={toLocalInputValue(new Date())}
-              />
-            </section>
-          </>
+          <PayFlow
+            methods={methods.map(methodCard)}
+            reference={statement.reference}
+            latestPaymentId={latest?.id}
+            statementId={statement.id}
+            submissionId={crypto.randomUUID()}
+            currency={statement.currency}
+            outstandingMinor={statement.outstandingMinor}
+            action={submitPaymentAction}
+            uncertain="history"
+            edit={edit}
+            statusUrl={statement.billId ? `/api/statements/${statement.id}/edit-status` : undefined}
+            defaultDate={toLocalInputValue(new Date())}
+          />
         )}
       </div>
     </PageTransition>

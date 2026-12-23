@@ -4,11 +4,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PaymentControls } from "@/components/payment-entries";
+import { RemindForm } from "@/components/remind-form";
 import { StatusPill } from "@/components/status-pill";
 import { buttonVariants } from "@/components/ui/button";
 import { getEnv } from "@/env";
 import { formatDate } from "@/lib/dates";
 import { formatMinor } from "@/lib/money";
+import { remindedLine, shareMessage } from "@/lib/share-message";
 import { differenceNote, isPartlyPaid, receivedLine, settlementNote, settlementOf, settlementTotals } from "@/lib/settlement";
 import { shownStatus } from "@/lib/statement-view";
 import { cn } from "@/lib/utils";
@@ -17,6 +19,7 @@ import { isPlaceholderEmail } from "@/lib/guest";
 import { findEditBlocker, getBillDetail } from "@/server/bills";
 import { getDb } from "@/server/db/client";
 import { pickableMethods } from "@/server/payments/methods";
+import { remindBillAction } from "@/app/admin/statements/actions";
 import { shareLinkPath } from "@/server/share/token";
 import { CancelBillForm, ShareActions } from "./bill-actions";
 import { PageTransition } from "@/components/page-transition";
@@ -48,6 +51,7 @@ export default async function AmbagDetailPage({ params, searchParams }: PageProp
   // People taken out in an edit sort last; in a cancelled ambag every row is cancelled, so none count as removed.
   const isRemoved = (status: string) => !bill.cancelledAt && status === "CANCELLED";
   const shown = [...rows].sort((a, b) => Number(isRemoved(a.status)) - Number(isRemoved(b.status)));
+  const owing = rows.filter((r) => r.status === "UNPAID" || r.status === "OVERDUE").length;
 
   return (
     <PageTransition>
@@ -122,6 +126,13 @@ export default async function AmbagDetailPage({ params, searchParams }: PageProp
           <h2 id="people" className="font-display text-title">
             Everyone&apos;s share
           </h2>
+          {owing >= 2 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <RemindForm action={remindBillAction} field={{ name: "billId", value: bill.id }} confirmLabel={`Sure? Email ${owing} people`}>
+                Email everyone who still owes ({owing})
+              </RemindForm>
+            </div>
+          ) : null}
           {rows.length === 0 ? <p className="text-muted-foreground">Nobody to collect from: only your own share is in this one.</p> : null}
           <ul className="flex flex-col gap-3">
             {shown.map((row) => {
@@ -129,10 +140,20 @@ export default async function AmbagDetailPage({ params, searchParams }: PageProp
               const partly = isPartlyPaid(row);
               const received = partly ? receivedLine(row, bill.currency) : settlementNote(settlementOf(row), bill.currency);
               const first = row.memberName.split(/\s+/)[0];
-              const owes = partly
-                ? `You have ${money(row.outstandingMinor)} left of ${money(row.amountMinor)} for ${bill.title}`
-                : `Your ambag for ${bill.title} is ${money(row.amountMinor)}`;
-              const message = `Hi ${first}! ${owes}, due ${formatDate(bill.dueAt)}. See how it was split and how to pay: ${url}`;
+              const open = row.status === "UNPAID" || row.status === "OVERDUE";
+              const reminded = open ? remindedLine(row) : "";
+              const message = shareMessage({ name: row.memberName, isGuest: row.isGuest, dashboardLink: `${appUrl}/dashboard` }, [
+                {
+                  ...row,
+                  isBill: true,
+                  subscriptionName: bill.title,
+                  periodLabel: "",
+                  currency: bill.currency,
+                  dueAt: bill.dueAt,
+                  edited: bill.revision > 0,
+                  link: url,
+                },
+              ]);
               if (isRemoved(row.status)) {
                 return (
                   <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-dashed border-input p-4 text-muted-foreground sm:p-5">
@@ -160,6 +181,7 @@ export default async function AmbagDetailPage({ params, searchParams }: PageProp
                     </div>
                   </div>
                   {received ? <p className="text-sm text-muted-foreground tabular-nums">{received}</p> : null}
+                  {reminded ? <p className="text-sm text-muted-foreground">{reminded}</p> : null}
                   {row.status === "UNDER_VERIFICATION" ? (
                     <div className="flex flex-wrap items-center gap-3">
                       <p className="text-sm text-muted-foreground">{first} says they paid. Check your account, then approve it.</p>
@@ -175,7 +197,7 @@ export default async function AmbagDetailPage({ params, searchParams }: PageProp
                     name={row.memberName}
                     url={url}
                     message={message}
-                    open={row.status === "UNPAID" || row.status === "OVERDUE"}
+                    open={open}
                     userId={row.userId}
                     email={isPlaceholderEmail(row.memberEmail) ? null : row.memberEmail}
                     isGuest={row.isGuest}

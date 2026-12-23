@@ -22,9 +22,12 @@ export interface PaymentInput {
   notes: string | null;
   /** The ambag's revision the form was opened on; absent for a monthly statement or an older form. */
   expectedRevision?: number | null;
+  /** Made with the page and used as the payment's id, so sending the same report again records it once. */
+  submissionId?: string;
 }
 
 const schema = z.object({
+  submissionId: z.uuid("Reload this page and try again.").optional(),
   statementId: z.string().min(1),
   destinationMethodId: z.string().min(1, "Pick where you sent the money"),
   sendingApp: z.string().trim().min(1, "Say which app or bank you paid from").max(40, "Keep it under 40 characters"),
@@ -71,6 +74,7 @@ export function parsePaymentForm(raw: Record<string, unknown>, now = new Date())
   return {
     ok: true,
     value: {
+      ...(v.submissionId ? { submissionId: v.submissionId } : {}),
       statementId: v.statementId,
       destinationMethodId: v.destinationMethodId,
       sendingApp: v.sendingApp,

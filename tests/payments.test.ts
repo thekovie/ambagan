@@ -243,3 +243,52 @@ describe("listPaymentsForUser", () => {
     expect(rows[0]).toMatchObject({ statementReference: stB.reference, destinationLabel: "GCash", amountMinor: 7550 });
   });
 });
+
+describe("submitPayment: the same report sent twice", () => {
+  const ID = "3f2b8c1e-9a4d-4e6f-8b21-7c5d9e0a1b2c";
+  const saved = () => db.select().from(s.payments).all();
+
+  it("records it once, before any other check can refuse the retry", () => {
+    const statement = addStatement(ana.id);
+    const first = submit(statement.id, { submissionId: ID });
+    expect(first).toMatchObject({ ok: true, payment: { id: ID } });
+    db.update(s.paymentMethods).set({ isActive: false }).where(eq(s.paymentMethods.id, gcash.id)).run();
+    expect(submit(statement.id, { submissionId: ID })).toMatchObject({ ok: true, payment: { id: ID }, amountMatches: true });
+    expect(saved()).toHaveLength(1);
+  });
+
+  it("refuses the same id with different details", () => {
+    const statement = addStatement(ana.id);
+    submit(statement.id, { submissionId: ID });
+    for (const change of [{ amountPesos: "70.00" }, { transactionRef: "9999 888 777" }, { destinationMethodId: "another" }, { transactionDate: "2026-10-01T08:15" }, { sendingApp: "Other bank" }, { notes: "Sent by my sister" }]) {
+      expect(submit(statement.id, { submissionId: ID, ...change }), JSON.stringify(change)).toEqual({ ok: false, error: "ALREADY_RECEIVED" });
+    }
+    expect(saved()).toHaveLength(1);
+  });
+
+  it("does not call a retry sent once the first report was declined or undone", () => {
+    const statement = addStatement(ana.id);
+    submit(statement.id, { submissionId: ID });
+    for (const status of ["DECLINED", "REVERSED"] as const) {
+      db.update(s.payments).set({ status }).where(eq(s.payments.id, ID)).run();
+      expect(submit(statement.id, { submissionId: ID })).toEqual({ ok: false, error: "ALREADY_RECEIVED" });
+    }
+  });
+
+  it("tells nobody else, or another statement, anything about it", () => {
+    const statement = addStatement(ana.id);
+    const bens = addStatement(ben.id);
+    submit(statement.id, { submissionId: ID });
+    expect(submit(bens.id, { submissionId: ID }, ben.id)).toEqual({ ok: false, error: "NOT_FOUND" });
+    expect(submit(statement.id, { submissionId: ID }, ben.id)).toEqual({ ok: false, error: "NOT_FOUND" });
+    expect(submit(addStatement(ana.id, "UNPAID", "2026-09").id, { submissionId: ID })).toEqual({ ok: false, error: "NOT_FOUND" });
+    expect(saved()).toHaveLength(1);
+  });
+
+  it("leaves the id free after a refusal, and rejects one that isn't a UUID", () => {
+    const statement = addStatement(ana.id);
+    expect(submit(statement.id, { submissionId: ID, destinationMethodId: "gone" })).toEqual({ ok: false, error: "INVALID_DESTINATION" });
+    expect(submit(statement.id, { submissionId: ID })).toMatchObject({ ok: true });
+    expect(parsePaymentForm(payload(statement.id, { submissionId: "nope" }), NOW).ok).toBe(false);
+  });
+});

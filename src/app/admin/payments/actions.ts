@@ -26,7 +26,7 @@ const ERRORS = {
   REASON_REQUIRED: "Add a short reason. The member will see it.",
   REASON_TOO_LONG: "Keep the reason under 300 characters.",
   INVALID_AMOUNT,
-  ADJUSTMENT_TOO_SHORT: "Write a short note saying why you're accepting a different amount.",
+  ADJUSTMENT_TOO_SHORT: "Write a short note explaining the payment adjustment.",
   ADJUSTMENT_TOO_LONG: "Keep the adjustment note under 200 characters.",
 } as const;
 

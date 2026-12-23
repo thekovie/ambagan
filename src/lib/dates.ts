@@ -42,6 +42,15 @@ export function toLocalInputValue(date: Date): string {
   return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
 }
 
+const medium = new Intl.DateTimeFormat("en-US", { timeZone: TIMEZONE, year: "numeric", month: "short", day: "numeric" });
+const shortDateTime = new Intl.DateTimeFormat("en-US", { timeZone: TIMEZONE, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+/** "Oct 10, 2026" */
+export const formatMediumDate = (date: Date): string => plain(medium.format(date));
+
+/** "Oct 10, 2:10 PM" */
+export const formatShortDateTime = (date: Date): string => plain(shortDateTime.format(date));
+
 /** "Sat, Oct 10" */
 export const formatDate = (date: Date): string => plain(short.format(date));
 
