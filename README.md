@@ -48,7 +48,7 @@ ambagan is the boring, friendly fix:
 | **Report, then verify** | Members pay outside the app, then report the reference number, amount, time and what they paid using. You see what they owed next to what they claim, then approve or decline (a decline needs a reason, and they can report again). |
 | **Mark as paid** | Record cash or other money nobody reported, in full or in part. Waive what you let go, and undo a mistake with a reason: nothing is deleted. |
 | **Receipt scanning** | Optional, in-browser OCR ([Tesseract.js](https://github.com/naptha/tesseract.js)) fills the form from a screenshot. Every field is shown for the member to check. |
-| **Ambag** | One-off bills you fronted, such as dinner or a gift. Split equally, by shares, by percent, by exact amounts or by receipt items. |
+| **Ambag** | One-off bills you fronted, such as dinner or a gift. Split equally, by shares, by percent, by exact amounts or by receipt items. Or paste the bill from Salo, a chat or a spreadsheet and confirm who each name is. |
 | **Friends without an account** | Add someone with just a name and they pay through a private link that only they have. |
 | **Late penalties** | Optional per plan: an amount every N days late, with an optional cap. Counting stops when they report paying, it rolls onto the next monthly statement, and you can waive any of it. |
 | **Your payment methods** | Add GCash, Maya, a bank or anything else yourself, with account details and a QR code. Nothing is hard-coded. |
@@ -163,7 +163,7 @@ pnpm dev
 | Command | What |
 |---|---|
 | `pnpm typecheck` / `pnpm lint` | types and lint |
-| `pnpm test` | 700+ unit and integration tests (real SQLite, real migrations) |
+| `pnpm test` | 1,600+ unit and integration tests (real SQLite, real migrations) |
 | `pnpm e2e` | the full journey in a real browser against the production build (first: `pnpm exec playwright install chromium`) |
 | `pnpm build` | production build (also copies the OCR engine into `public/ocr`) |
 | `pnpm db:generate` | create a migration after editing `src/server/db/schema.ts` |

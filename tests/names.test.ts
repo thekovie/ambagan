@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanDisplayName, cleanFreeText } from "@/lib/names";
+import { cleanDisplayName, cleanFreeText, nameKey } from "@/lib/names";
 
 describe("cleanDisplayName also hides invisible fillers", () => {
   it("removes blank-looking and formatting characters but keeps emoji joiners", () => {
@@ -59,3 +59,10 @@ describe("cleanFreeText (titles, notes and reasons that end up in emails)", () =
   });
 });
 
+
+describe("nameKey", () => {
+  it("ignores case, accents and extra spaces, and keeps different names apart", () => {
+    expect(nameKey("  JOSÉ   Peña ")).toBe(nameKey("jose pena"));
+    expect(nameKey("Ana")).not.toBe(nameKey("Anna"));
+  });
+});

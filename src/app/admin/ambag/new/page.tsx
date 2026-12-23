@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdmin } from "@/server/auth/session";
-import { listParticipants } from "@/server/bills";
+import { listBills, listParticipants } from "@/server/bills";
 import { pickableMethods } from "@/server/payments/methods";
 import { manilaDateKey } from "@/server/billing/period";
 import { getDb } from "@/server/db/client";
@@ -21,6 +21,10 @@ export default async function NewAmbagPage() {
   // Made here, not in the browser, so the form is stable for this page load and a double submit is the same bill.
   const billId = crypto.randomUUID();
   const defaultDueDate = inAWeek();
+  // For the paste panel's "You may already have this one".
+  const existing = listBills(getDb()).flatMap(({ bill }) =>
+    bill.cancelledAt ? [] : [{ id: bill.id, title: bill.title, totalMinor: bill.totalMinor, createdAt: bill.createdAt, amounts: bill.splitResult.shares.map((s) => s.amountMinor) }],
+  );
 
   return (
     <PageTransition>
@@ -32,7 +36,7 @@ export default async function NewAmbagPage() {
           <h1 className="font-display text-display mt-2">New ambag</h1>
           <p className="mt-2 text-muted-foreground">You paid, the group chips in. Three quick steps.</p>
         </header>
-        <BillBuilder currentUserId={admin.id} billId={billId} defaultDueDate={defaultDueDate} people={people} methods={pickableMethods(getDb())} />
+        <BillBuilder currentUserId={admin.id} billId={billId} defaultDueDate={defaultDueDate} people={people} methods={pickableMethods(getDb())} existing={existing} />
       </div>
     </PageTransition>
   );

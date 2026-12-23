@@ -19,6 +19,10 @@ import { GuestForm, type AddedGuest } from "../guest-form";
 import { applyBillScan, pesosText } from "@/lib/ocr/apply-bill";
 import type { BillScan } from "@/lib/ocr/parse-bill";
 import { ItemsEditor } from "./items-editor";
+import { PasteBill } from "./paste-bill";
+import type { Fill } from "@/lib/import/fill";
+import type { ExistingAmbag } from "@/lib/import/review";
+import { nameKey } from "@/lib/names";
 import { Stepper } from "./stepper";
 import { LAST_STEP, STEPS, stepBlocker, totalProblem } from "./steps";
 import { formatDate } from "@/lib/dates";
@@ -78,9 +82,11 @@ interface BillBuilderProps {
   methods: PickableMethod[];
   /** Present when editing an existing ambag. */
   initial?: BillInitial;
+  /** Ambags that aren't cancelled, so a pasted bill can warn about a repeat. Only the new page sends it. */
+  existing?: ExistingAmbag[];
 }
 
-export function BillBuilder({ currentUserId, billId: serverBillId, defaultDueDate, people: initialPeople, methods, initial }: BillBuilderProps) {
+export function BillBuilder({ currentUserId, billId: serverBillId, defaultDueDate, people: initialPeople, methods, initial, existing = [] }: BillBuilderProps) {
   const editing = initial !== undefined;
   // Kept from the first render: a server refresh must not swap the id (and rounding seed) under a half-filled form.
   const [billId] = useState(serverBillId);
@@ -110,6 +116,9 @@ export function BillBuilder({ currentUserId, billId: serverBillId, defaultDueDat
   const [extras, setExtras] = useState<DraftExtra[]>(initial?.draft.extras ?? []);
   const [receiptText, setReceiptText] = useState(initial?.draft.receiptText ?? "");
   const [methodIds, setMethodIds] = useState(initial?.methodIds ?? methods.map((m) => m.id));
+  // Set once a pasted bill has filled the form: blank amounts then count as missing, and an unfinished one needs the tick.
+  const [pasted, setPasted] = useState<{ openPoints: string[] } | null>(null);
+  const [checked, setChecked] = useState(false);
   const [step, setStep] = useState(0);
   // Which way the last step change went, so the revealed step slides in from that side (none on first paint).
   const [dir, setDir] = useState<"fwd" | "back" | null>(null);
@@ -129,9 +138,9 @@ export function BillBuilder({ currentUserId, billId: serverBillId, defaultDueDat
   // Someone deactivated since the ambag was made keeps their place: they are never silently dropped.
   const locked = new Set(initialPeople.filter((p) => p.inactive).map((p) => p.id));
   const setAll = (included: boolean) => setRows((current) => Object.fromEntries(Object.entries(current).map(([id, row]) => [id, { ...row, included: included || locked.has(id) }])));
-  const addGuest = useCallback((guest: AddedGuest) => {
+  const addGuest = useCallback((guest: AddedGuest, included = true) => {
     setPeople((current) => [...current, { id: guest.id, name: guest.name, email: guest.email, isGuest: true, isAdmin: false }]);
-    setRows((current) => ({ ...current, [guest.id]: blank(true) }));
+    setRows((current) => ({ ...current, [guest.id]: blank(included) }));
   }, []);
 
   const adminId = currentUserId;
@@ -143,7 +152,7 @@ export function BillBuilder({ currentUserId, billId: serverBillId, defaultDueDat
   const draft =
     method === "ITEMS"
       ? buildItemsSplitInput({ people: draftPeople, items, extras, receiptText })
-      : buildSplitInput({ method, totalText, people: draftPeople });
+      : buildSplitInput({ method, totalText, people: draftPeople, blankIsMissing: pasted !== null });
 
   // Functional updates, because a scan takes a while and the admin may keep typing meanwhile. The ids are made once
   // here so each update (React may run one twice) produces the same fields.
@@ -158,6 +167,29 @@ export function BillBuilder({ currentUserId, billId: serverBillId, defaultDueDat
     if (scan.totalMinor !== null) setReceiptText(pesosText(scan.totalMinor));
   }
 
+  const willReplace =
+    Boolean(title.trim() || totalText.trim() || receiptText.trim() || extras.length) ||
+    items.some((item) => item.label.trim() || item.priceText.trim()) ||
+    people.some((p) => rows[p.id]?.amount.trim() || (p.id !== currentUserId && rows[p.id]?.included));
+
+  /** A pasted bill replaces the whole split. The due date, payment methods and note stay. */
+  function applyPaste(fill: Fill) {
+    if (fill.title !== null) setTitle(fill.title);
+    setTotalText(fill.totalText);
+    setTotalTouched(false);
+    setMethod(fill.method);
+    setRows((current) => Object.fromEntries(Object.keys(current).map((id) => [id, { ...blank(id in fill.rows), amount: fill.rows[id] ?? "" }])));
+    setItems(fill.items.length > 0 ? fill.items.map((item) => ({ id: crypto.randomUUID(), ...item })) : [{ id: "first-item", label: "", priceText: "", assignees: [] }]);
+    setExtras([]);
+    setReceiptText("");
+    setPasted({ openPoints: fill.openPoints });
+    setChecked(false);
+  }
+
+  const rememberNickname = (userId: string, alias: string) =>
+    setPeople((current) => current.map((p) => (p.id === userId && nameKey(p.name) !== nameKey(alias) ? { ...p, aliases: [...(p.aliases ?? []), alias] } : p)));
+
+  const unfinished = pasted?.openPoints ?? [];
   const outcome = "input" in draft ? computeSplit(draft.input, billId) : null;
   const amounts = new Map(outcome?.ok ? outcome.result.shares.map((s) => [s.userId, s.amountMinor]) : []);
   const balance = outcome
@@ -171,7 +203,7 @@ export function BillBuilder({ currentUserId, billId: serverBillId, defaultDueDat
 
   const collecting = outcome?.ok ? outcome.result.shares.filter((s) => s.userId !== adminId && s.amountMinor > 0) : [];
   const ownShare = outcome?.ok ? (outcome.result.shares.find((s) => s.userId === adminId)?.amountMinor ?? 0) : 0;
-  const ready = Boolean(outcome?.ok) && title.trim().length > 0 && dueDate.length > 0 && collecting.length > 0;
+  const ready = Boolean(outcome?.ok) && title.trim().length > 0 && dueDate.length > 0 && collecting.length > 0 && (unfinished.length === 0 || checked);
   const methodHint = METHODS.find((m) => m.value === method)?.hint;
   const blockerFor = (forStep: number) =>
     stepBlocker(forStep, { title, includedCount: included.length, method, totalText, methodsAvailable: methods.length, methodsTicked: methodIds.length });
@@ -211,6 +243,9 @@ export function BillBuilder({ currentUserId, billId: serverBillId, defaultDueDat
         <h2 id={`${uid}-step-0`} tabIndex={-1} className="font-display text-title outline-none">
           {STEPS[0].heading}
         </h2>
+        {editing ? null : (
+          <PasteBill currentUserId={currentUserId} people={people} existing={existing} willReplace={willReplace} onGuest={(guest) => addGuest(guest, false)} onFill={applyPaste} onNickname={rememberNickname} />
+        )}
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${uid}-title`}>Name it so friends recognise it</Label>
           <Input id={`${uid}-title`} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} autoComplete="off" placeholder="Dinner at Gerry's" />
@@ -332,7 +367,8 @@ export function BillBuilder({ currentUserId, billId: serverBillId, defaultDueDat
             {included.map((person) => {
               const row = rows[person.id];
               const amount = amounts.get(person.id);
-              const typed = method === "EXACT" ? parsePesosToMinor(row.amount || "0") : null;
+              // After a paste a blank amount is one the text didn't give, so it isn't ₱0.00.
+              const typed = method === "EXACT" ? parsePesosToMinor(row.amount || (pasted ? "" : "0")) : null;
               return (
                 <li key={person.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 sm:flex-nowrap">
                   <span className="min-w-0 flex-1 truncate font-semibold">{person.name}</span>
@@ -377,6 +413,24 @@ export function BillBuilder({ currentUserId, billId: serverBillId, defaultDueDat
         ) : (
           <p className="text-muted-foreground">Fill in the bill and who&apos;s in to see the summary.</p>
         )}
+        {unfinished.length > 0 ? (
+          <div className="rounded-2xl bg-st-butter p-4 text-st-ink [overflow-wrap:anywhere]">
+            <p className="flex items-start gap-2 font-semibold">
+              <TriangleAlert className="mt-1 size-4 shrink-0" aria-hidden="true" />
+              This bill wasn&apos;t finished when it was copied:
+            </p>
+            <ul className="mt-1 list-disc pl-10">
+              {unfinished.map((point, i) => (
+                <li key={i}>{point}</li>
+              ))}
+            </ul>
+            <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3 font-semibold">
+              {/* Light in both themes, like everything on a pastel: a dark empty box here reads as ticked. */}
+              <input type="checkbox" className="size-5 shrink-0 accent-candy [color-scheme:light]" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
+              I&apos;ve checked these against the final bill
+            </label>
+          </div>
+        ) : null}
         {state.error ? (
           <p role="alert" className="flex items-start gap-2 font-semibold text-destructive">
             <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />

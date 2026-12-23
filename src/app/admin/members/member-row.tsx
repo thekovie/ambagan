@@ -12,6 +12,7 @@ import { keepValues } from "@/lib/keep-values";
 import { toastOnSuccess } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { erasePersonAction, resendInviteAction, setActiveAction, setGuestEmailAction, type MemberActionState } from "./actions";
+import { Nicknames } from "./nicknames";
 import { PlanControls, type PlanOption } from "./plan-controls";
 
 export interface MemberView {
@@ -29,6 +30,7 @@ export interface MemberView {
   planIds: string[];
   /** Their personal data was removed at their request. */
   isErased: boolean;
+  aliases: string[];
   invite: "none" | "pending" | "expired" | "accepted";
   isSelf: boolean;
 }
@@ -178,6 +180,8 @@ export function MemberRow({ member, promote, plans }: MemberRowProps) {
         </details>
       ) : null}
 
+      {member.isErased ? null : <Nicknames key={member.aliases.join()} userId={member.id} display={display} aliases={member.aliases} />}
+
       {/* Privacy: only for someone who has left. Their statements and payments stay, but stop saying who it was. */}
       {!member.isActive && !member.isSelf ? (
         member.isErased ? (
@@ -190,7 +194,7 @@ export function MemberRow({ member, promote, plans }: MemberRowProps) {
             <form action={eraseAction} className="mt-3 flex max-w-md flex-col gap-3 rounded-xl bg-secondary p-4">
               <input type="hidden" name="userId" value={member.id} />
               <p className="text-sm">
-                For when {display} asks for their data to be deleted. Their name and email are removed, along with their sign-in links, the notes
+                For when {display} asks for their data to be deleted. Their name and email are removed, along with their nicknames, their sign-in links, the notes
                 on their payments and the name of anyone recorded as paying for them. Their statements and payments stay in your records, shown as &ldquo;Former member&rdquo;. This can&apos;t be
                 undone, and backups still hold the old details until they roll off.
               </p>

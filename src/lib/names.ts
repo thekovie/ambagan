@@ -34,3 +34,8 @@ export function cleanDisplayName(raw: string): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+/** How names and nicknames are compared: ignoring case, accents and extra spaces. Stored as `user_alias.alias_key`. */
+export function nameKey(input: string): string {
+  return cleanDisplayName(input).normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+}

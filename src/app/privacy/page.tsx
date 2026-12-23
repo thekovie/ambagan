@@ -67,6 +67,9 @@ export default function PrivacyPage() {
               <strong>Your name and email address</strong>, so we can invite you, sign you in and email you.
             </li>
             <li>
+              <strong>Nicknames</strong> the admin saves for you, so your name is recognised when they paste a bill in.
+            </li>
+            <li>
               <strong>Your bills:</strong> monthly statements, ambag (split bill) shares, amounts, due dates and any late fees.
             </li>
             <li>
@@ -175,7 +178,7 @@ export default function PrivacyPage() {
             <a href={`mailto:${contact}`} className="font-semibold underline underline-offset-4">
               {contact}
             </a>
-            . If you leave the group, ask the admin to remove your personal data: your name, email, sign-in links, the notes on your payments
+            . If you leave the group, ask the admin to remove your personal data: your name, email, nicknames, sign-in links, the notes on your payments
             and the name of anyone recorded as paying for you are deleted, and your
             past statements and payments stay in the group&apos;s records but no longer say who you were. Old backups still hold your details
             until they roll off.

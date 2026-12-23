@@ -917,3 +917,121 @@ test("a member is invited, pays with a scanned receipt, and the admin verifies i
 
   expect(violations, "the CSP blocked something").toEqual([]);
 });
+
+/** Made-up names, in the text Salo copies. */
+const salo = (title: string, lines: string[], footer: string) => [`${title} · Thu, Dec 17`, "", ...lines, "", footer, "Made with Salo"].join("\n");
+const FINISHED_BILL = salo(
+  "Agave",
+  ["Ana  ₱538.72 + ₱48.10 service = ₱586.82", "Tito Boy  ₱538.70 + ₱48.09 service = ₱586.79", "Mira  ₱586.82", "Nico  ₱100.00"],
+  "Total ₱1,860.43",
+);
+const UNFINISHED_BILL = salo("Bodega", ["Ana  ₱300.00 so far", "Tito Boy  no prices yet"], "Total not final: 1 dish no price");
+
+// Runs after the journey above: Ana Reyes and Tito Boy are already on the list, and a payment method is on.
+test("the admin pastes a bill, confirms who is who, and creates the ambag from it", async ({ browser }) => {
+  const violations: string[] = [];
+  const admin = await newPage(browser, violations);
+  await signIn(admin, ADMIN);
+  const review = admin.getByRole("group", { name: "Check the pasted bill" });
+  // By the row's own line: every row's select lists all the names.
+  const row = (name: string) => review.getByRole("listitem").filter({ has: admin.locator("p", { hasText: new RegExp(`: ${name}(\\s|$)`) }) });
+  const filled = admin.getByText("Filled in from the pasted text. Check each step before you create.");
+  const create = admin.getByRole("button", { name: "Create ambag" });
+  const next = admin.getByRole("button", { name: "Next" });
+
+  async function paste(text: string) {
+    await admin.goto("/admin/ambag/new");
+    await admin.getByRole("button", { name: /^Paste a bill/ }).click();
+    await admin.getByLabel("Bill text").fill(text);
+    await admin.getByRole("button", { name: "Read it" }).click();
+    await expect(review).toBeVisible();
+  }
+
+  await within("only unclear names are open, and nothing is filled until they are all chosen", async () => {
+    await paste(FINISHED_BILL);
+    await expect(review.getByRole("heading", { name: "Agave · Dec 17" })).toBeFocused();
+    await expect(review.getByRole("button", { name: "Change who Tito Boy is" })).toBeVisible();
+    await expect(review.getByText("Shares add up to the total, ₱1,860.43")).toBeVisible();
+    await expect(review.getByRole("button", { name: "Fill in the ambag" })).toBeDisabled();
+    await expect(review.getByText("Choose who Ana is first.")).toBeVisible();
+    await row("Ana").getByRole("button", { name: /^Yes/ }).click();
+    await expect(row("Ana").getByLabel(/^Who is this/)).toBeFocused();
+    await expect(row("Ana").getByRole("checkbox", { name: "Remember “Ana” for next time" })).toBeChecked();
+    await row("Mira").getByLabel(/^Who is this/).selectOption({ label: "Add as a new guest" });
+    await row("Nico").getByLabel(/^Who is this/).selectOption({ label: "Add as a new guest" });
+    await expect(review.getByText("You're not in this bill, so your share is ₱0.")).toBeVisible();
+  });
+
+  await within("a guest that can't be added leaves the review usable, and pressing again adds only the rest", async () => {
+    let calls = 0;
+    await admin.route("**/admin/ambag/new", async (route) => {
+      if (route.request().method() === "POST" && (calls += 1) === 2) return route.abort();
+      return route.continue();
+    });
+    await review.getByRole("button", { name: "Fill in the ambag" }).click();
+    await expect(row("Nico").getByRole("alert")).toHaveText(/Something went wrong/);
+    await expect(row("Nico").getByLabel(/^Who is this/)).toBeFocused();
+    await expect(row("Mira").getByLabel(/^Who is this/).locator("option:checked")).toHaveText("Mira");
+    await expect(admin.getByLabel("Name it so friends recognise it")).toHaveValue("");
+    await admin.unroute("**/admin/ambag/new");
+    await review.getByRole("button", { name: "Fill in the ambag" }).click();
+    await expect(filled).toBeFocused();
+  });
+
+  await within("the filled form keeps the amounts as written and creates them", async () => {
+    await expect(admin.getByLabel("Name it so friends recognise it")).toHaveValue("Agave · Dec 17");
+    await expect(admin.getByLabel("Total you paid (₱)")).toHaveValue("1860.43");
+    await admin.getByRole("button", { name: "Look again" }).click();
+    await expect(review.getByRole("heading", { name: "Agave · Dec 17" })).toBeFocused();
+    await expect(review.getByText("Filling in replaces the name, total and split you’ve already put in.")).toBeVisible();
+    await next.click();
+    await expect(admin.getByRole("checkbox", { name: /Mira/ })).toHaveCount(1);
+    await next.click();
+    await expect(admin.getByLabel("Amount for Ana Reyes in pesos")).toHaveValue("586.82");
+    await create.click();
+    await expect(admin.getByRole("heading", { level: 1, name: "Agave · Dec 17" })).toBeVisible();
+    const share = (name: string) => admin.getByRole("listitem").filter({ hasText: name }).first();
+    for (const [name, amount] of [["Ana Reyes", "₱586.82"], ["Tito Boy", "₱586.79"], ["Mira", "₱586.82"], ["Nico", "₱100.00"]]) {
+      await expect(share(name)).toContainText(amount);
+    }
+  });
+  const billPath = new URL(admin.url()).pathname;
+
+  await within("pasting it again warns about the repeat and knows the remembered name", async () => {
+    await paste(FINISHED_BILL);
+    await expect(review.getByText(/You may already have this one: Agave · Dec 17, ₱1,860\.43/)).toBeVisible();
+    await expect(row("Ana").getByRole("button", { name: "Change who Ana is" })).toBeVisible();
+    await expect(row("Ana")).toContainText("Ana → Ana Reyes");
+    const [other] = await Promise.all([
+      admin.context().waitForEvent("page", { timeout: DEADLINE_MS }),
+      review.getByRole("link", { name: /^Open it/ }).click(),
+    ]);
+    await expect(other).toHaveURL(new RegExp(`${billPath}$`));
+    await other.close();
+  });
+
+  await within("an unfinished bill keeps Create off until it has a total, amounts and the tick", async () => {
+    await paste(UNFINISHED_BILL);
+    await expect(review.getByText("This bill isn’t finished:")).toBeVisible();
+    await review.getByRole("button", { name: "Fill in the ambag" }).click();
+    await expect(filled).toBeFocused();
+    await expect(admin.getByLabel("Total you paid (₱)")).toHaveValue("");
+    await admin.getByLabel("Total you paid (₱)").fill("500");
+    await next.click();
+    await next.click();
+    await expect(admin.getByText("Enter the amount for Tito Boy.").first()).toBeVisible();
+    await admin.getByLabel("Amount for Tito Boy in pesos").fill("200");
+    await expect(admin.getByText("Balanced: ₱500.00 split between 2").first()).toBeVisible();
+    await expect(create).toBeDisabled();
+    await admin.getByRole("checkbox", { name: "I've checked these against the final bill" }).check();
+    await expect(create).toBeEnabled();
+  });
+
+  await within("editing has no paste panel", async () => {
+    await admin.goto(`${billPath}/edit`);
+    await expect(admin.getByRole("heading", { name: "What was it for?" })).toBeVisible();
+    await expect(admin.getByRole("button", { name: /^Paste a bill/ })).toHaveCount(0);
+  });
+
+  expect(violations, "the CSP blocked something").toEqual([]);
+});

@@ -23,7 +23,7 @@ ambagan is one Next.js application that runs as **one process in one container**
 |---|---|---|
 | Routes and UI | `src/app/**` | Thin. Pages read through domain functions; server actions validate input, re-check who the caller is, call a domain function, then revalidate. |
 | Domain logic | `src/server/<area>/` | All business rules and all database access. Plain functions taking a `db` handle, so they run in tests against an in-memory SQLite with the real migrations. |
-| Pure helpers | `src/lib/` | Money, dates, statuses, enums, OCR parsers, CSP, name cleaning. No database or secrets, safe for client bundles (`statement-view.ts` imports the pure period helpers from `server/billing/period`). |
+| Pure helpers | `src/lib/` | Money, dates, statuses, enums, OCR parsers, pasted-bill readers and name matching (`lib/import`), CSP, name cleaning. No database or secrets, safe for client bundles (`statement-view.ts` imports the pure period helpers from `server/billing/period`). |
 | Schema | `src/server/db/schema.ts` + `drizzle/` | One source of truth; migrations are generated and applied at startup. |
 
 Server areas: `auth` (sessions, invitations, roles, rate limiting), `billing` (periods, generation, statements, dashboards), `payments` (methods, submission, verification, history), `members`, `subscriptions`, `reminders` (reminding by hand, who still owes), `email` (queue, templates, worker), `jobs` (runner, daily job, scheduler), `backup`, `assets` (QR image storage), `audit`.

@@ -31,7 +31,9 @@ beforeEach(() => {
   db.insert(s.payments)
     .values({ statementId: statement.id, userId: ana.id, destinationMethodId: method.id, sendingApp: "Maya", amountMinor: 5000, transactionRef: "R1", transactionRefNorm: "R1", transactionDate: NOW, notes: "from my sister's phone", payerName: "Ate Joy", status: "APPROVED", submittedAt: NOW })
     .run();
-  db.insert(s.sessions).values({ sessionToken: "tok-ana", userId: ana.id, expires: new Date("2026-12-01") }).run();
+    db.insert(s.userAlias).values({ userId: ana.id, alias: "Annie", aliasKey: "annie" }).run();
+  db.insert(s.userAlias).values({ userId: admin.id, alias: "Chief", aliasKey: "chief" }).run();
+db.insert(s.sessions).values({ sessionToken: "tok-ana", userId: ana.id, expires: new Date("2026-12-01") }).run();
   db.insert(s.verificationTokens).values({ identifier: "ana@example.com", token: "hash", expires: new Date("2026-12-01") }).run();
   db.insert(s.loginCodes).values({ email: "ana@example.com", codeHash: "h", expiresAt: new Date("2026-12-01") }).run();
   db.insert(s.emailLogs).values({ type: "SOA_GENERATED", toEmail: "ana@example.com", userId: ana.id, subject: "Your Spotify statement", payload: '{"name":"Ana Reyes"}', dedupeKey: "k1" }).run();
@@ -54,6 +56,9 @@ describe("erasePersonalData", () => {
     expect(db.select().from(s.invitations).where(eq(s.invitations.userId, ana.id)).all()).toEqual([]);
     expect(db.select().from(s.verificationTokens).where(eq(s.verificationTokens.identifier, "ana@example.com")).all()).toEqual([]);
     expect(db.select().from(s.loginCodes).all()).toEqual([]);
+
+    // Their nicknames go, nobody else's.
+    expect(db.select().from(s.userAlias).all().map((a) => a.alias)).toEqual(["Chief"]);
 
     // What they typed and what we logged about them is cleared.
     expect(db.select().from(s.payments).get()).toMatchObject({ notes: null, payerName: null });

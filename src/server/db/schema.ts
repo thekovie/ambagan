@@ -111,6 +111,19 @@ export const invitations = sqliteTable(
   (t) => [index("invitation_user_idx").on(t.userId)],
 );
 
+/** Other names a person goes by, used to match pasted bills. One `alias_key` (see `nameKey`) means one person. */
+export const userAlias = sqliteTable(
+  "user_alias",
+  {
+    id: id(),
+    userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    alias: text("alias").notNull(),
+    aliasKey: text("alias_key").notNull().unique(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("user_alias_user_idx").on(t.userId)],
+);
+
 // ---- Billing ----
 
 export const subscriptions = sqliteTable("subscription", {

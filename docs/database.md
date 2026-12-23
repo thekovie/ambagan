@@ -18,6 +18,7 @@ SQLite (via `better-sqlite3`) with Drizzle ORM, one file on the `/data` volume. 
 **People and sign-in** (the first four follow the shape the Auth.js Drizzle adapter requires)
 
 - `user`: email (unique), name, `role` (`MEMBER`/`ADMIN`), `is_active`.
+- `user_alias`: nicknames used to match names in a pasted bill: `alias` as typed (cleaned) and `alias_key` (unique: case, accents and extra spaces ignored). Removed with the person, and by personal-data removal.
 - `account`: Auth.js provider links (unused for email sign-in, present for the adapter).
 - `session`: database sessions. `sessionToken` is the cookie value. **Not included in backups.**
 - `verificationToken`: pending sign-in links (hashed by Auth.js). **Not included in backups.**
@@ -52,6 +53,7 @@ SQLite (via `better-sqlite3`) with Drizzle ORM, one file on the `/data` volume. 
 | At most one payment waiting for the admin per statement | partial unique index `payment_one_pending_per_statement` (`WHERE status = 'PENDING'`) |
 | A transaction reference can't be used twice, but a declined or reversed one can be reused | partial unique index `payment_reference_in_use` (`WHERE status NOT IN ('DECLINED','REVERSED')`) |
 | A member belongs to a plan once | unique `membership_user_sub_uq` |
+| A nickname belongs to one person | unique `user_alias.alias_key` |
 | No dangling money records | `ON DELETE RESTRICT` from statements and payments to users, plans and methods |
 | A message is queued at most once per event | unique `email_log.dedupe_key` |
 
@@ -66,6 +68,8 @@ Tests open an in-memory database and apply the same migrations (`tests/helpers/d
 ## Looking inside
 
 There is no `sqlite3` binary in the image by design. To read data, take a backup (it is a plain SQLite file) and open it on your own machine with any SQLite tool. Don't edit the live database by hand.
+
+Migration `0009` adds the `user_alias` table and changes no existing row.
 
 Migration `0008` adds the two dates to `statement` and fills `last_emailed_at` from sent emails still in the log.
 

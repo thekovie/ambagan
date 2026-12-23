@@ -3,7 +3,7 @@ import { erasedEmail, isErasedEmail } from "@/lib/guest";
 import { recordAudit } from "@/server/audit";
 import { isActiveAdmin } from "@/server/bills/create";
 import type { Db } from "@/server/db/client";
-import { accounts, auditLogs, emailLogs, invitations, loginCodes, payments, sessions, users, verificationTokens } from "@/server/db/schema";
+import { accounts, auditLogs, emailLogs, invitations, loginCodes, payments, sessions, userAlias, users, verificationTokens } from "@/server/db/schema";
 
 const asDb = (tx: unknown) => tx as Db;
 
@@ -16,7 +16,7 @@ export type ErasePersonResult =
 /**
  * Removes what identifies a person, at their request (Data Privacy Act: erasure). Only for someone already
  * deactivated, so nobody is wiped by a stray click on a live account. Their name and email are replaced, every
- * sign-in leftover is deleted, and the free text and addresses we logged about them are cleared. Their statements
+ * sign-in leftover and nickname is deleted, and the free text and addresses we logged about them are cleared. Their statements
  * and payments stay, because the group needs them for its own accounts, but they no longer say who it was.
  * Safe to repeat.
  */
@@ -38,6 +38,7 @@ export function erasePersonalData(db: Db, input: { userId: string; actorId: stri
     t.delete(sessions).where(eq(sessions.userId, person.id)).run();
     t.delete(invitations).where(eq(invitations.userId, person.id)).run();
     t.delete(accounts).where(eq(accounts.userId, person.id)).run();
+    t.delete(userAlias).where(eq(userAlias.userId, person.id)).run();
     // Free text they typed, and the messages we logged to their address (including what was in them).
     t.update(payments).set({ notes: null, payerName: null }).where(eq(payments.userId, person.id)).run();
     t.update(emailLogs).set({ toEmail: placeholder, subject: "(removed)", payload: "{}", lastError: null }).where(eq(emailLogs.userId, person.id)).run();

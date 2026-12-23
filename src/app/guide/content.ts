@@ -155,6 +155,10 @@ export const ADMIN_GUIDE: GuideSection[] = [
         link: { href: "/admin/ambag/new", label: "New ambag" },
       },
       {
+        title: "Or paste the bill",
+        body: "On the first step, open Paste a bill and drop in the text from Salo, ChatGPT, a chat or a spreadsheet. It's read on your device. Say who each name is, then Fill in the ambag and check each step: it replaces what you'd already entered. If the bill wasn't finished, fill the blanks and tick that you've checked it.",
+      },
+      {
         title: "Everyone gets their share",
         body: "Members see it on Home. A friend without an account gets a private link you can copy and send by chat, or you can email them a reminder.",
       },
