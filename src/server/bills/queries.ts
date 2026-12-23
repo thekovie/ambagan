@@ -6,6 +6,7 @@ import { effectiveStatus } from "@/lib/statement-view";
 import type { Db } from "@/server/db/client";
 import { bills, statements, users } from "@/server/db/schema";
 import { statementsOnTheWay } from "@/server/email/queue";
+import { aliasesByUser } from "@/server/members/aliases";
 import { noPayments, paymentSummaries, type PaymentSummary } from "@/server/payments/received";
 
 type Bill = typeof bills.$inferSelect;
@@ -45,12 +46,15 @@ export interface Participant {
   email: string | null;
   isGuest: boolean;
   isAdmin: boolean;
+  /** Nicknames, for matching a pasted bill. */
+  aliases?: string[];
   /** Deactivated since they were put in an ambag being edited: listed so they aren't silently dropped. */
   inactive?: boolean;
 }
 
 /** Everyone who can be put in a bill: active members first, then guests, each group in the order they were added. */
 export function listParticipants(db: Db): Participant[] {
+  const aliases = aliasesByUser(db);
   return db
     .select()
     .from(users)
@@ -63,6 +67,7 @@ export function listParticipants(db: Db): Participant[] {
       email: isPlaceholderEmail(u.email) ? null : u.email,
       isGuest: u.isGuest,
       isAdmin: u.role === "ADMIN",
+      aliases: aliases.get(u.id) ?? [],
     }));
 }
 

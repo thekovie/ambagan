@@ -4,6 +4,7 @@ import { cleanDisplayName } from "@/lib/names";
 import { recordAudit } from "@/server/audit";
 import { normalizeEmail } from "@/server/auth/access";
 import { createInvitation } from "@/server/auth/invitations";
+import { aliasesByUser } from "@/server/members/aliases";
 import { isActiveAdmin } from "@/server/bills/create";
 import { firstBillablePeriod } from "@/server/billing/period";
 import type { Db } from "@/server/db/client";
@@ -217,6 +218,7 @@ export interface MemberRow {
   planIds: string[];
   /** Their personal data was removed at their request ("Former member"). */
   isErased: boolean;
+  aliases: string[];
   invite: "none" | "pending" | "expired" | "accepted";
 }
 
@@ -243,6 +245,8 @@ export function listMembers(db: Db, now = new Date()): MemberRow[] {
     inviteByUser.set(inv.userId, inv.acceptedAt ? "accepted" : inv.expiresAt.getTime() < now.getTime() ? "expired" : "pending");
   }
 
+  const aliases = aliasesByUser(db);
+
   return people.map((p) => ({
     id: p.id,
     name: p.name,
@@ -255,6 +259,7 @@ export function listMembers(db: Db, now = new Date()): MemberRow[] {
     plans: plansByUser.get(p.id) ?? [],
     planIds: planIdsByUser.get(p.id) ?? [],
     isErased: isErasedEmail(p.email),
+    aliases: aliases.get(p.id) ?? [],
     invite: inviteByUser.get(p.id) ?? "none",
   }));
 }

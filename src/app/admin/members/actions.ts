@@ -8,6 +8,7 @@ import { getDb } from "@/server/db/client";
 import { invitationEmail } from "@/server/email/auth-templates";
 import { recordDirectEmail } from "@/server/email/queue";
 import { sendMail } from "@/server/email/transport";
+import { MAX_ALIASES, MAX_ALIAS_LENGTH, rememberAliases, setAliases, type RememberResult } from "@/server/members/aliases";
 import { erasePersonalData } from "@/server/members/erase";
 import { promoteGuest, setGuestEmail } from "@/server/members/guests";
 import { addMember, joinPlan, leavePlan, listUninvited, resendInvitation, setMemberActive } from "@/server/members/service";
@@ -236,4 +237,52 @@ export async function setActiveAction(_prev: MemberActionState, formData: FormDa
 
   revalidatePath("/admin/members");
   return {};
+}
+
+const ALIAS_ERRORS = {
+  INVALID: `Keep each nickname to ${MAX_ALIAS_LENGTH} characters.`,
+  LIMIT: `Up to ${MAX_ALIASES} nicknames for each person.`,
+  ERASED: "This person's personal data was removed, so they can't have nicknames.",
+  RESERVED: "\u201cHost\u201d means whoever paid, so it isn't kept as a nickname.",
+  NOT_FOUND: ERRORS.NOT_FOUND,
+  FORBIDDEN: ERRORS.FORBIDDEN,
+} as const;
+
+/** The Members page: replaces one person's nicknames with the comma-separated list typed. */
+export async function setAliasesAction(_prev: MemberActionState, formData: FormData): Promise<MemberActionState> {
+  const admin = await requireAdmin();
+  const result = setAliases(getDb(), {
+    userId: String(formData.get("userId") ?? ""),
+    aliases: String(formData.get("aliases") ?? "").split(","),
+    actorId: admin.id,
+  });
+  if (!result.ok) {
+    return { error: result.error === "TAKEN" ? `Couldn't save \u201c${result.alias}\u201d: it belongs to ${result.owner}.` : ALIAS_ERRORS[result.error] };
+  }
+  revalidatePath("/admin/members");
+  return {};
+}
+
+const rememberSchema = z.array(z.object({ userId: z.string().min(1), alias: z.string() })).max(50);
+
+export interface RememberNicknamesState {
+  /** Set when nothing was tried. */
+  error?: string;
+  /** One per name, in the order sent; a refused one carries the line to show. */
+  results: (RememberResult & { message?: string })[];
+}
+
+/** The paste panel: adds the nicknames the admin chose to remember. Called directly, not from a form. */
+export async function rememberNicknamesAction(pairs: { userId: string; alias: string }[]): Promise<RememberNicknamesState> {
+  const admin = await requireAdmin();
+  const parsed = rememberSchema.safeParse(pairs);
+  if (!parsed.success) return { error: "Couldn't remember those names.", results: [] };
+  const result = rememberAliases(getDb(), { pairs: parsed.data, actorId: admin.id });
+  if (!result.ok) return { error: ERRORS[result.error], results: [] };
+  revalidatePath("/admin/members");
+  return {
+    results: result.results.map((r) =>
+      r.ok ? r : { ...r, message: `Didn't remember \u201c${r.alias}\u201d: ${r.error === "TAKEN" ? `it belongs to ${r.owner}.` : ALIAS_ERRORS[r.error]}` },
+    ),
+  };
 }

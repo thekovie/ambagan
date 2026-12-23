@@ -36,6 +36,14 @@ describe("buildSplitInput (what the builder submits)", () => {
     expect(buildSplitInput({ method: "EXACT", totalText: "100", people: [person("a", { amount: "1e3" })] })).toEqual({ waiting: "Check the amount for A." });
   });
 
+  it("asks for a blank exact amount only when a blank means it is missing", () => {
+    const people = [person("a", { amount: "100" }), person("b", { name: "Liza" })];
+    const args = { method: "EXACT" as const, totalText: "100", people };
+    expect(buildSplitInput({ ...args, blankIsMissing: true })).toEqual({ waiting: "Enter the amount for Liza." });
+    expect(buildSplitInput(args)).toHaveProperty("input");
+    expect(buildSplitInput({ ...args, blankIsMissing: true, people: [person("a", { amount: "0" })] })).toHaveProperty("input");
+  });
+
   it("tells someone their total isn't an amount, rather than asking for it again", () => {
     for (const bad of ["1,50", "1e3", "0.001", "-5", "abc", "9".repeat(30)]) {
       expect(buildSplitInput({ method: "EQUAL", totalText: bad, people: [person("a")] }), bad).toEqual({ waiting: "That total isn't an amount. Use pesos, like 1,500.50." });

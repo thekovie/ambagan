@@ -48,9 +48,10 @@ const EXTRA_NAMES: Record<ExtraKind, string> = {
  * Turns what is on the builder's screen into the split input the server will check, or says what is still missing.
  * It only shapes the input; every rule (totals adding up, limits) is the engine's, so the preview, which runs the
  * engine on this, and the saved bill, which runs it again on the server, can never disagree. A blank percent or
- * amount counts as zero so the "left to assign" message can guide the admin while they type.
+ * amount counts as zero so the "left to assign" message can guide the admin while they type, except with
+ * `blankIsMissing` (a pasted bill, where a blank amount is one the text didn't give).
  */
-export function buildSplitInput(args: { method: DraftMethod; totalText: string; people: DraftPerson[] }): SplitDraft {
+export function buildSplitInput(args: { method: DraftMethod; totalText: string; people: DraftPerson[]; blankIsMissing?: boolean }): SplitDraft {
   const { method, totalText, people } = args;
   const totalMinor = parsePesosToMinor(totalText);
   if (!totalText.trim()) return { waiting: "Enter the total to see the split." };
@@ -70,6 +71,7 @@ export function buildSplitInput(args: { method: DraftMethod; totalText: string; 
       if (bp === null) return { waiting: `Check the percentage for ${person.name}.` };
       entries.push({ userId: person.id, bp });
     } else {
+      if (args.blankIsMissing && !person.amount.trim()) return { waiting: `Enter the amount for ${person.name}.` };
       const amountMinor = person.amount.trim() === "" ? 0 : parsePesosToMinor(person.amount);
       if (amountMinor === null) return { waiting: `Check the amount for ${person.name}.` };
       entries.push({ userId: person.id, amountMinor });

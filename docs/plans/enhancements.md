@@ -409,7 +409,7 @@ Plan-critic checked the balance arithmetic (partial, waive, overpay, correct, un
 
 ## Slice 3 — Reminders, messages, acknowledgment, payment form
 
-Status: landed (PR pending)
+Status: landed (PR #78)
 
 Branch `feat/reminders-and-pay-ux`, from `origin/main` after slice 2. Paths are under `src/` unless they start with `tests/`, `docs/`, `drizzle/` or `e2e/`. Short names: **pay form** = `app/(member)/pay/[statementId]/payment-form.tsx`, **ambag card** = `app/admin/ambag/[id]/page.tsx` + `bill-actions.tsx`, **private link** = `app/s/[token]/page.tsx`, **statement page** = `app/(member)/statements/[id]/page.tsx`.
 
@@ -708,3 +708,263 @@ Plan-critic confirmed bugs B1 to B8 in the code. Its 23 fixes are in the text ab
 ### You need to do
 - [ ] Still open from slice 2, before deploying: Admin, Settings, "Back up now", and keep a copy off the server.
 - [ ] After deploying: try Share from your phone once, over https (it does not appear on plain http).
+
+## Slice 4 — Paste a bill, nicknames
+
+Status: landed (PR pending)
+
+Branch `feat/ambag-import`, from `origin/main` after slice 3. Paths are under `src/` unless they start with `tests/`, `docs/`, `drizzle/` or `e2e/`. Short names: **builder** = `app/admin/ambag/new/bill-builder.tsx`, **member row** = `app/admin/members/member-row.tsx`. Examples here and in tests use made-up names.
+
+### Ask ledger
+
+| # | Their words | Planned change | Status |
+|---|---|---|---|
+| 1 | "Allow administrators to create an Ambag by pasting an existing bill summary." (§6.1) | "Paste a bill" panel on the first step of a new ambag | done |
+| 2 | "Salo KKB summaries. ChatGPT-generated expense calculations. Messenger-formatted messages. Markdown tables. Plain-text lists. CSV. JSON. Other common financial summary formats." (§6.1) | One reader per format, tried in the §6.7 order; tab-separated text pasted from a spreadsheet is read as CSV | done |
+| 3 | "Integrate importing into the existing Ambag creation workflow. Do not redesign the existing bill builder." (§6.1) | The panel fills the builder's own fields; its three steps and Create stay as they are | done |
+| 4 | "Implement compatibility with the existing export format before requiring changes to Salo." Name, date, participants, food, service, discounts, final amounts, total, payments (§6.2) | Reads every line form in Salo's `kkb.ts`, `kkb-record.ts` and `summary.ts`; Salo is not changed | done |
+| 5 | "Identify the final payable amount rather than incorrectly importing the food subtotal or service charge." (§6.2) | The amount after the last `=` in Salo text; the final-amount column in tables | done |
+| 6 | "Use the existing exact-amount split method" / "Do not unnecessarily recalculate already-finalized allocations." (§6.2) | Fills "Exact amounts" with the amounts as written | done |
+| 7 | "Flag incomplete imports and prevent issuing statements until the unresolved amounts are reviewed." The eight indicators (§6.3) | Each open point is listed; total left blank; Create waits for the review (D3) | done |
+| 8 | "Salo order-only summaries may not include prices. Treat them as participant and item information" (§6.3) | Fills "By items" with dishes and who had them, prices blank, so Create stays off until prices are typed | done |
+| 9 | "Recognize common field names" / "Ignore irrelevant explanatory paragraphs while preserving relevant financial information." (§6.4) | Column names and line labels in one table; lines with money that weren't used are listed, other text is ignored | done |
+| 10 | "Case-insensitive matching. Normalized whitespace. Nicknames. Saved aliases. Minor spelling differences. Previously confirmed import mappings." (§6.5) | One matcher; a confirmed match is remembered as a nickname, so aliases and earlier mappings are the same thing | done |
+| 11 | "Require confirmation for ambiguous matches." / "Never merge member identities based solely on fuzzy name similarity." (§6.5) | Only a full name or nickname that fits exactly one person is matched by itself; anything else is a suggestion to tap | done |
+| 12 | "Select an existing member. Create a guest. Save confirmed aliases. Exclude participants. Identify their own share." (§6.5) | One choice per pasted name: a person, you, new guest, or leave out; plus "Remember this name" | done |
+| 13 | "Recalculate imported participant totals. Compare the calculated total against the declared total." / "Flag mathematical discrepancies." / "Do not silently adjust discrepancies" (§6.6) | The review shows both numbers and the difference; the builder's own "left to assign" check then blocks Create | done |
+| 14 | "Detect duplicate participants. Detect missing amounts." (§6.6) | Two pasted names on one person blocks filling in; a missing amount stays blank and blocks Create (today a blank counts as ₱0) | done |
+| 15 | "Recognize negative discounts and adjustments. Distinguish subtotals from final amounts. Prevent charging service fees and discounts twice." (§6.6) | Service and discount lines are never people and never added on top; see check 4 in Approach C | done |
+| 16 | "Detect potential duplicate imports." (§6.6) / "Prevent accidental duplicate bill creation." (§17) | Warns with a link when an ambag with the same total and the same amounts, or the same name and total, exists | done |
+| 17 | "Preserve centavo-level precision." (§6.6) | Whole centavos from text; more than two decimals is flagged, never rounded | done |
+| 18 | "Allow the administrator to explicitly choose whether to import original obligations or only remaining balances." (§6.6) | A choice shown only when the text has payments; neither is picked beforehand | done |
+| 19 | "Do not automatically create verified Ambagan payment records" (§6.6) | None are created; the review says who was marked as paid and to use Mark as paid after | done |
+| 20 | "Prioritize deterministic parsing" / "Do not introduce a mandatory paid AI service." (§6.7) | Steps 1 to 4 of that list; no AI (slice 11) | done |
+| 21 | "All imports must initially create an editable draft." Confirm identities, title, date, amounts, total, own share, payments, due date, methods. "Never automatically issue statements" (§6.8) | The draft is the filled-in builder. Nothing is sent until Create, after all three steps | done |
+| 22 | "Allow nicknames and import aliases to be associated with existing members and guests." (§10.2) | "Nicknames" on each person's row in Members | done |
+| 23 | "Prevent conflicting aliases from silently identifying the wrong person." (§10.2) | A nickname can belong to one person; if a later rename collides, that name stops matching by itself | done |
+| 24 | "Treat all imported text as untrusted data. Sanitize imported names, titles, and notes. Never execute scripts, commands, or instructions embedded in pasted content." (§17) | Read in the browser, shown as plain text, cleaned with `lib/names.ts`; the server checks everything again on Create | done |
+| 25 | "Actual Salo KKB export formats. ChatGPT-generated summaries. Generic text imports. Imported participant matching. Duplicate import prevention." (§19) | Tests for each | done |
+| 26 | "DO NOT redesign the existing user interface." (§2) | Dashed panel, selects, notices and buttons that already exist | done |
+
+### Today
+
+- **Builder.** Three steps with all state in the browser (builder `:83-116`); only hidden fields are posted (`:196-204`). The receipt scanner already fills fields from read text (`applyScan`, `:150-159`), which is the pattern to follow. Edit uses the same component (`initial`, `:84`).
+- **Create.** There is no draft in the database: Create makes the bill, the statements and the emails in one go (`server/bills/create.ts:111-163`). A repeat is caught by the form's own id only, so pasting the same bill into a new form makes a second ambag.
+- **Exact amounts.** Checked to the centavo by `computeSplit`. A blank amount counts as ₱0 (`lib/split/draft.ts:73`), so a person whose amount was missing would silently pay nothing if the rest add up.
+- **Own share.** Counted, never billed (`create.ts:108`). The signed-in admin starts ticked, so a paste without them must untick them.
+- **People.** Names are not unique; members rename themselves (`server/members/profile.ts:12`). No nicknames and no name matching anywhere.
+- **No bill date.** An ambag has a due date and a created date only (D1).
+- **Salo.** Its text never has a year, uses `−` (U+2212), and puts two spaces after a name that chat apps may collapse. When something is unsettled, people's amounts leave out shared dishes, so they don't add up to the bill. "Paid" in Salo can mean paid to someone else, and the text doesn't say to whom.
+
+### Approach
+
+**A. Reading (`lib/import/`, pure, runs in the browser).** `readBill(text)` tries Salo, Markdown table, JSON, CSV or tab-separated, then plain text, and returns one shape: source, title, date words, people (name, final amount or none, paid, balance, parts), declared total or none, bill-wide charges, open points, unused money lines, and dishes for order-only text.
+1. **Amounts.** Accepts `₱`, `PHP`, `Php`, `P`, commas, `-` and `−`. Not accepted, and flagged: more than two decimals, `50,50`, other currencies. A negative final amount is flagged as missing. `parsePesosToMinor` does the final conversion.
+2. **Salo.** A person line is split at its first `₱` or `no prices yet`, not at the double space. The heading is split at the last ` · `. `(left)` and `(2)` are dropped for matching but shown. `Receipt`, `Orders`, `Corrections` and `Served` rows are never people. `Payments` rows fill paid and balance. All reasons after `Total not final:`, plus `Not assigned:`, `Service charge not …` and `Not yet settled:` become open points in Salo's own words.
+   - *Detected by* a `Made with Salo` line, a `Total not final:` line or `Who ordered what`. A waiter ticket (title, `Dish ×n` lines, `Total: N items`) is checked before plain text and answers "This is an order for the waiter. Copy the KKB summary instead."
+   - *A person's amount* is what follows the last `=`, else the line's only amount. A trailing `so far` is removed and marks the bill unfinished; `no prices yet` is a blank amount and marks it unfinished. Also unfinished: `Changes waiting for the waiter:`, `Round N was never confirmed with the waiter`, `(waiting for the waiter)`.
+   - *Payments:* `… · ₱L left` is balance L; `paid` and `nothing to pay` are 0; `paid so far` is 0 and unfinished; `balance waits for …` and `no price yet` are unknown; `needs fixing` rows and `None recorded` are not payments.
+   - *Receipt:* a line saying `more` or `less than Salo's total` is shown in the review. It changes nothing and doesn't block.
+   - *Order-only:* a section is `Name[ (note)]: N items`, then `Dish ×n` lines. One builder item per section and dish line, named `Dish ×n` (cut to 60 characters), never merged across sections. It is assigned to that person; `(shared by A, B)` to those people, who also get a review row; `Whole table` to everyone; `Not assigned` and `(members not set)` to nobody. `N items` is never an amount.
+3. **Tables, CSV, JSON.** Columns by name: person (name, member, participant), parts (food, subtotal, service charge, discount), paid (amount paid, paid), balance (remaining balance, balance).
+   - *Final amount*, first present wins: final amount, total, amount due, amount. Amount due beside Total or Final amount is the balance. Amount beside a service or discount column, with no Total or Final amount, is the food part.
+   - *No final column:* food, or subtotal if there is no food column (never both), plus service, minus the discount's absolute value; the review says the amounts were worked out. No food or subtotal means the amount is missing.
+   - *Balance* is the balance column, else final minus paid, not below 0. A blank paid cell is 0; one that isn't an amount (`yes`) is listed under lines we didn't use.
+   - A row with more cells than the header (an unquoted `1,760.43`) has no amount. Two columns without a header are read as name, amount.
+   JSON may be a list of people, an object with people inside, or name-to-amount pairs. A total row is the total, not a person.
+4. **Plain text.** `Name: ₱1`, `Name - 1`, `Name ₱1`, with bullets, numbering, bold marks and Messenger sender names or times removed. In "a + b = c" the last amount counts. Lines labelled total, subtotal, service, VAT, tip, delivery, discount are bill-wide, never people. A line with two amounts and no `=` has no amount. `Ana - 500` is 500; a minus is negative only when it touches the number. A month and day, and a number starting `0` followed by a digit (a GCash number), are never amounts. `Ana 586.82` without `₱`, colon or dash is read when it has two decimals. The declared total is the Grand total or Total line, never Subtotal; two that differ leave it blank.
+   Title and date for every format but Salo: the first line with no amount, split at the last ` · `, ` — ` or ` - ` when the right side is a date; JSON uses `title` or `name`, and `date`. The weekday is dropped and the name cut to 80 characters. The date joins the name as "Agave · Dec 17" (D1); when that is over 80 characters the name part is cut, not the date. With no title in the text the name field is left alone.
+5. Limits: 20,000 characters, 50 people, 60 dishes. Past a limit it says so and fills in nothing.
+
+**B. Matching (`lib/import/match.ts`).** Names are compared without case, accents and extra spaces.
+- *Matched*: equals the name or a nickname of exactly one active person. If it equals one person's full name but is also another active person's first name, it is only suggested. A Salo name ending `(2)` or `(3)` is never matched by itself, because it marks a second person with that name.
+- *Suggested*, never picked: a first name or part of a name that fits one person, or one or two letters off (one for names up to five letters). Shown as "Is this Ana Reyes?" with a Yes button.
+- *Nobody*: also when two people fit. The admin chooses.
+
+**C. Review and checks (in the panel).** M2 shows the layout. Checks:
+1. Every name needs a choice, and a person can be chosen once. Two rows with the same name both set to a new guest count as one person chosen twice. A matched row with a problem opens. Until then "Fill in the ambag" says what is missing.
+2. Shares against the declared total: equal, or "₱X more/less than the total in the text". Filling in is allowed; the builder's check blocks Create. Leave out never changes the text's total: the check counts only kept people and names the gap, for example "₱586.81 less than the total in the text (left out: Enzo)".
+3. No total in a finished text: the sum is filled in, and the review says so, only when every kept person has an amount and the text has no service, VAT, tip, delivery or discount line. Otherwise, and in every unfinished text, the total stays blank and the review says why.
+4. If the shares only reach the total once a service or discount line is added, it says the shares look like they are before service, and that they need the final amounts. Nothing is added for them.
+5. Possible duplicate: `new/page.tsx` passes id, name, total, created date and amounts of ambags that aren't cancelled. A warning, never a block. Same amounts means the same set of non-zero shares, yours included, compared with both the full shares and what would be filled in. Names compare without case. The link opens in a new tab, because leaving the page loses the paste.
+6. You are not in the text: "You're not in this bill, so your share is ₱0." and you are left out.
+
+**D. Filling in.** Sets name, total, Exact amounts and people, or By items for order-only text. It replaces the whole split: people not in this paste are unticked with a blank amount; items, extras, receipt total and total are cleared and set from this text; the review tick is cleared and the unfinished notice reflects only this text. Due date, payment methods and note stay. If a name, total, amount or item was already typed, or anyone else was ticked, the panel says they will be replaced. New guests are made at this moment through the existing `addGuestInlineAction`, one at a time, with the button off and reading "Adding friends…". Each new guest joins the builder's people at once. If one fails, nothing else is filled in; the rows that worked now show that person, and pressing again adds only the rest. Then names marked "Remember" are saved one by one (E): a clash or the limit skips that name and says so ("Didn't remember "Lisa": it belongs to Liza Ramos.") without undoing the fill. Saved ones are added to the builder's people, so a second paste matches them.
+Never remembered: `Host`, a name with `(2)` or `(left)`, a name that appears twice, a row left out.
+After a paste, `buildSplitInput` gets `blankIsMissing`, and says "Enter the amount for Liza." instead of counting ₱0. A typed 0 is fine. The row shows "—", not ₱0.00. The review tick (D3) gates Create whatever split method is chosen afterwards. "Look again" reopens the review with the same text and choices; "Start over" empties the box and leaves filled fields and their warnings.
+Remaining balances: friends get what the text says they still owe, people who owe nothing are left out, your own share stays in full, and the total is the text's total minus what was left out (each friend's full share minus their balance), so a mismatch stays a mismatch. With no total in the text, C3 applies. In an unfinished bill it stays blank. A balance the text doesn't give is blank, never ₱0, that person stays in, and the total is blank too. The review shows how much was already paid and is left out.
+
+**E. Nicknames.** Table `user_alias`: `id`, `user_id` (cascade), `alias`, `alias_key` (unique), `created_at`; migration 0009, additive. `server/members/aliases.ts`: `setAliases(userId, list)` for Members and `rememberAliases(pairs)` for the paste, both admin-only, in a transaction, refusing a key that is anyone's nickname or another active person's name, and naming that person. Up to 10 each, 80 characters. The key function lives in `lib/names.ts` and is shared with the matcher. Erase deletes them (`server/members/erase.ts`). The audit entry is on the person and holds only a count.
+
+### Reuse
+`applyScan` pattern, `computeSplit`, `buildSplitInput`, `buildItemsSplitInput`, `pesosText`, `formatMinor`, `parsePesosToMinor` (after signs and currency words are removed), `cleanDisplayName`, `addGuestInlineAction`, `listParticipants` (gains optional `aliases`), `listMembers` and `MemberView` (gain `aliases`), `listBills`, `guardAction`, `keepValues`, `recordAudit`, `Textarea`, `NativeSelect`, the dashed panel of `bill-scanner.tsx`, the "Change email" disclosure of the member row, `foldersUpTo` in the migration tests. No new dependency.
+
+### Not doing
+- Changes to Salo, a JSON export from it, AI reading (slice 11).
+- Keeping an unfinished ambag after a reload (slice 5).
+- Pasting into an existing ambag: the panel is only on New ambag.
+- Reading files or screenshots of summaries; the receipt scanner stays as it is.
+- Spreading a service charge or discount over people from pasted text.
+- Merging two people, or renaming someone else.
+- Members seeing or editing their nicknames.
+
+### States
+
+| Screen | State | After |
+|---|---|---|
+| New ambag, step 1 | first opened | M1, closed panel above the name field |
+| | open, empty; nothing readable; too long | text box; "We couldn't find any names with amounts. Put one person per line, like Ana: 250."; "That's too long to read. Keep it to 20,000 characters, 50 people and 60 dishes." |
+| | waiter ticket | says to copy the KKB summary |
+| Review | all matched and equal | M2, green line, "Fill in the ambag" on |
+| | suggested, nobody, two people fit | open row with a choice |
+| | two pasted names on one person | both rows say so; can't fill in |
+| | missing or unreadable amount | "No amount" on the row |
+| | total differs, no total, before-service shares | the lines in C2, C3, C4 |
+| | not finished (Salo) | above the rows: "This bill isn't finished:" and one bullet per point |
+| | order-only | "Ana · 3 dishes" with the same select, no amounts |
+| | payments in the text | the choice in M3; until one is picked, "Say whether to import full shares or what's left." |
+| | possible duplicate | butter notice: "You may already have this one: {name}, {total}, made {date}. Open it" |
+| | you aren't in it | C6 |
+| | long names, 20 people, money lines not used | wraps; page scrolls; listed under "Lines we didn't use" |
+| | adding guests, one fails | progress; that row shows the error, others keep their match |
+| After filling in | any | panel closes to "Filled in from the pasted text. Check each step before you create. Look again"; the fields are filled |
+| Step 3 | not finished | M4, Create off until reviewed |
+| | someone without an amount | "Enter the amount for Liza." |
+| | order-only | By items with blank prices |
+| Members | no nicknames, several, taken by someone else, guest, deactivated, erased | M5, plain "Nicknames" when there are none; error names the person; same; same; no Nicknames control |
+| Edit ambag | any | no panel |
+
+Widths 390, 820, 1280, light and dark.
+
+### Decisions
+
+| # | Decision | Options | Recommendation | Answer |
+|---|---|---|---|---|
+| D1 | Where the bill's date goes (§6.8 wants it confirmed, an ambag has no such field) | A: in the name, "Agave · Dec 17", editable / B: a new date field on every ambag / C: in the note | A: friends see the name in every message and email; B changes the builder, edit, emails and database for one label | A: in the name (user) |
+| D2 | Review layout | A: matched people are one line with "Change", only unclear ones open (M2a) / B: every person is a full row with its select (M2b) | A: on a phone eight people take about one screen, and what needs you stands out | A: M2a (user) |
+| D3 | Unfinished bills | A: blank total, and a tick "I've checked these against the final bill" before Create / B: blank total only | A: once a total is typed the split check passes, so B can't "prevent issuing … until reviewed" | A: blank total and a tick (user) |
+| D4 | Mobile scope | Responsive only / Responsive + native feel / Mobile-first | Responsive + native feel, as in slices 1 to 3; the audit found no gaps | Responsive + native feel (user) |
+
+### Mockups (text sketch, approved by the user)
+
+**M1 First step, New ambag.** Closed, then open.
+```
+┌ What was it for? ─────────────────────┐
+│ ┌╌ Paste a bill (optional) ╌╌╌╌╌╌ ▾ ╌┐ │
+│ └╌ From Salo, ChatGPT or a chat     ╌┘ │
+│ Name it so friends recognise it        │
+│ [                                    ] │
+│ …as today                              │
+
+│ ┌╌ Paste a bill (optional) ╌╌╌╌╌╌ ▴ ╌┐ │
+│ ╎ Paste the text. It's read on this   ╎ │
+│ ╎ device. No one is messaged until    ╎ │
+│ ╎ you create the ambag.               ╎ │
+│ ╎ Bill text                           ╎ │
+│ ╎ [                                 ] ╎ │
+│ ╎ [                                 ] ╎ │
+│ ╎ ( Read it )                         ╎ │
+│ └╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┘ │
+```
+
+**M2a Review, only unclear people open.**
+```
+╎ Agave · Dec 17                        ╎
+╎ ✓ Ana → You                  ₱586.82  ╎
+╎                              [Change] ╎
+╎ ✓ JD → JD Cruz               ₱586.79  ╎
+╎                              [Change] ╎
+╎ ? Lisa                       ₱586.82  ╎
+╎   Is this Liza Ramos?  ( Yes )        ╎
+╎   Who is this? [Choose…            ▾] ╎
+╎   ☑ Remember "Lisa" for next time     ╎
+╎ ✓ Shares add up to the total,         ╎
+╎   ₱1,760.43                           ╎
+╎ ( Fill in the ambag )  Start over     ╎
+╎ Choose who Lisa is first.             ╎
+```
+The select holds: people, "Add as a new guest", "Leave out". "Remember" shows once a person or new guest with a different name is chosen, ticked.
+
+**M3 The text has payments.** Above the total line; one must be picked.
+```
+╎ Some of this was already paid          ╎
+╎ ( ) Full shares. Then use Mark as paid ╎
+╎     for JD (₱586.79).                  ╎
+╎ ( ) Only what's left. ₱586.79 already  ╎
+╎     paid is left out.                  ╎
+╎ Salo doesn't say who was paid. Check   ╎
+╎ that it was you.                       ╎
+```
+
+**M4 Unfinished bill, step 3, in "Before you send".**
+```
+┌ butter notice ────────────────────────┐
+│ ⚠ This bill wasn't finished when it   │
+│   was copied:                         │
+│   · 2 dishes no price                 │
+│   · service charge not entered        │
+│ ☐ I've checked these against the      │
+│   final bill                          │
+└───────────────────────────────────────┘
+( Back )  ( Create ambag, off )
+```
+
+**M5 Members, a person's row.** A disclosure next to today's controls.
+```
+Nicknames (2) ▾
+  Separate them with commas. Used to match
+  names when you paste a bill.
+  [ Lisa, Liz                          ]
+  ( Save nicknames )
+```
+
+### Assumptions
+- Reading happens in the browser and the pasted text is never sent or stored. Only the filled-in fields, new guests and remembered nicknames are.
+- The review tick (D3) is a check in the page, not on the server: only an admin can create an ambag, and the server still checks every amount.
+- The food and service breakdown is not kept, because Exact amounts stores one figure per person. The pasted text isn't put in the note, because everyone in the ambag sees the note.
+- Only the Salo wording in English is recognised; a date in another language is kept as written.
+- Nicknames and "Remember" are saved when filling in, not on Create, so a clash can be shown at once.
+- "Paid" amounts equal to the share leave ₱0; an overpaid person counts as ₱0 left and is flagged.
+
+### Done when
+- `timeout 900 pnpm typecheck`, `pnpm lint`, `pnpm test`; then `pnpm build`; then `timeout 1500 pnpm e2e`.
+- Reader tests: Salo's own expected texts plus unfinished, unsplit service, unassigned adjustment, paid, full record, order-only and waiter ticket, each also with collapsed spaces and trimmed indents; the two ChatGPT examples of §6.4 with made-up names; Messenger, CSV with quotes, tab-separated, three JSON shapes; paragraphs around the numbers; service and discount never counted as people or added twice; more than two decimals; other currencies; script tags and formulas come out as plain text; the limits.
+- Matcher tests: case, accents, spaces, nickname, first name only suggested, two people fitting, a rename that collides with a nickname.
+- Filling in: blank amount blocks, typed 0 doesn't, admin absent, remaining balances, order-only.
+- Nicknames: clash refused both ways, non-admin refused, erase removes them, audit holds no text; migration 0009 from 0008 with rows unchanged, fresh database, 0008 backup restores.
+- End to end: paste a Salo text, tap a suggestion, add a guest, fill in, create, amounts right on the ambag; paste it again and see the duplicate warning and the remembered name; an unfinished one keeps Create off.
+- Existing e2e strings unchanged; no new control named "Next", "Add friend", "By items" or "Create ambag".
+- Docs: `docs/{billing,database,architecture,testing}.md`, guide, privacy page (nicknames), README, PROJECT_LOG.
+- Shots at every state above, paired with `.shots/before/`.
+
+### Skills
+`AGENTS.md` (read the bundled Next docs on forms and server actions first), `DESIGN.md` (one candy button per screen, so the panel's buttons are secondary; 44px targets; status is word, icon and colour), `PRODUCT.md`; `security-review` (untrusted text, admin-only actions), `frontend-a11y` (disclosure, selects, one live region), `mobile-native`, `database-migrations`, `e2e-testing`.
+
+### Settled while building
+- "Remember" isn't offered for a new guest: the guest takes the pasted name, so there is nothing else to remember.
+- Rows in the review always show the full share, also when "Only what's left" is picked.
+- `Ana 500`, with only a space, is read as ₱500 (approved after verify). The number must end the line and not be a year, date, time or account number. `Table 12` therefore shows as a person to leave out.
+- A guest whose adding was saved but whose answer was lost is made again on retry, as with today's guest form.
+
+### Changed during verify
+- When a line, column or total can't be read for certain, its amount stays blank and is pointed out: extra numbers on a line, `1.5k`, other currencies after the number, a number column the reader doesn't know, a total it can't read.
+- A total row in a table counts only through its final column. More names for final and charge columns are known (grand total, net, share, VAT, tip and so on).
+- With no total in the text, a line that wasn't used and could be someone's share (`Ana 2k`, `Carlo - to follow`) keeps the total blank. Phone and account numbers, dates and headings don't. Short lines below the first amount are listed even without a figure.
+- Salo text whose last lines were cut off is treated as unfinished.
+- JSON can hold the shares as name-to-amount pairs inside an object. A share that isn't a readable amount keeps its person, with no amount.
+- Contract: `docs/contracts/paste-and-nicknames.md`. Follow-ups: `.shots/follow-ups.md`.
+
+### Follow-ups done after verify
+- `JD: ₱200 (paid)` in a chat list counts as paid in full (also `paid`, `bayad na`, `JD (paid): ₱200`), so the review asks "Full shares" or "Only what's left".
+- That question no longer shows when only the admin's own share is marked paid, because both answers give the same bill.
+- Leaving out someone who shared a dish says: "Liza shared a dish. Their part will be split among the others who had it."
+- A new guest's name drops Salo's "(left)" and keeps "(2)". "(left)" stays only when someone else in the bill has the same name.
+- A chat bill with one block per person (`**Liza**`, `- Food: ₱90`, `- Service: ₱10`, `- Total: ₱100`, or the amount beside the name) reads as one person per block. It takes at least two such blocks, and every line in them must be a known cost (food, drinks, service, VAT, tip), a payment or a total. With dish names inside, the block is read line by line as before, because a heading over a list of names looks the same. A block without one clear total keeps its person with no amount.
+
+### Plan check
+Plan-critic confirmed the premises in the code. Its 20 fixes are in the text above, six of them about money; it raised no new questions.
+
+**Baseline.** `.shots/before/` (57 shots, 6 real truncations of one very long name, no overflow); how to reshoot is in `.shots/seed/README.md`, "Slice 4".
+
+### You need to do
+- [ ] Still open from slice 2, before deploying: Admin, Settings, "Back up now", and keep a copy off the server. Migration 0009 runs by itself at start.

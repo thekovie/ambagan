@@ -65,6 +65,16 @@ Besides the monthly plans, the admin can split a one-off bill (dinner, the inter
 - **Editing and cancelling.** A bill is not edited once sent: cancel it (with a reason) and make a new one. Cancelling is all or nothing and is refused while anyone has paid or reported paying, so that money is dealt with first (Verify).
 - **Why the database looks the way it does:** statements require a plan and a month, so bill statements point at one hidden plan (`subscription.kind = 'ONE_OFF'`, never listed, edited or generated for) and `statement.bill_id` marks them; the old one-statement-per-member-plan-month index became two partial indexes so a friend can be in several bills a month. See [database.md](database.md).
 
+### Pasting a bill (`src/lib/import`)
+
+On **New ambag** (not on edit) the admin can paste a bill's text: a Salo KKB summary, a ChatGPT answer, a chat message, a Markdown table, CSV or tab-separated cells, or JSON. It is read in the browser; the text is not sent to the server or stored.
+
+- **Names.** Each pasted name is matched against members and guests by name and saved nicknames. Only an unambiguous match is preselected; a close one is offered as "Is this …?". The admin settles every name (a person, a new guest, or left out) before the ambag can be filled. A nickname is saved only when the box "Remember … for next time" is left ticked (see [database.md](database.md)). Leaving out someone who shared a dish is pointed out, because the others who had it then pay that part.
+- **Money.** Filling replaces the whole split: exact amounts, or "By items" with blank prices for an order summary. When the text has payments, the admin picks full shares or only what's left. The total is left blank when it can't be trusted: the bill isn't finished, the text gives two totals, or amounts or charges are missing.
+- **Unfinished bills.** Blank amounts stay blank (not zero), and Create stays off until the admin ticks "I've checked these against the final bill".
+- **Duplicates.** A matching earlier ambag (same total with the same amounts or name, cancelled ones excluded) gets a warning with a link; it never blocks.
+- **Limits.** 20,000 characters, 50 people and 60 dishes. The server validates the created ambag exactly as if it had been typed.
+
 ## Access
 
 - Members read only their own statements: ownership is part of the query, so another member's id is a 404. For a share of an ambag, the statement page also shows **How this was split** (the bill's note, the total, the method and only that member's own lines, from `getShareForStatement`) and is titled by the bill ("Dinner · Ambag") instead of a month.

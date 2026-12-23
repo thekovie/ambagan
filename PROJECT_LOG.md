@@ -840,3 +840,11 @@ Residual, accepted: someone behind the same carrier-NAT address or IPv6 /64 can 
 - **Screens:** "Who still owes" on Statements, Share and Copy message, bulk reminders on an ambag, a payment picker that opens one method at a time, a printable payment acknowledgment, and one payment notice per page.
 - **Fixed on the way:** the pay form kept its picks after an error, "Copy message" no longer asks settled people to pay, a broken QR no longer points at a missing account number, and copying says what was copied or that it was blocked.
 - **Wording:** "Awaiting confirmation", "Regenerate private link", "Resubmit payment", "Paid using", "Payment adjustment". Stored statuses are unchanged.
+
+## 2026-12-23 — Paste a bill, nicknames (feat/ambag-import)
+
+- **Requested:** slice 4 of `docs/plans/enhancements.md`: paste a bill into New ambag, confirm who each name is, and remember nicknames. Decisions with the owner are D1 to D4 there.
+- **Data:** migration 0009 adds `user_alias` and changes no existing row. Nicknames are shown to the admin only and removed with personal-data removal.
+- **Reading:** Salo, tables, CSV, JSON and plain chat text are read in the browser (`src/lib/import`); nothing pasted is sent or stored. No new dependency.
+- **Screens:** a paste panel on the first step of New ambag, a name check, a full-shares or what's-left choice, a tick before creating from an unfinished bill, and Nicknames on a Members row.
+- **Tests:** 2,033 unit and integration tests and 2 end-to-end journeys pass. The panel was checked in Chromium at 390 and 1280 px; not on a physical phone, Safari or with a screen reader.
