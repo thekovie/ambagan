@@ -711,7 +711,7 @@ Plan-critic confirmed bugs B1 to B8 in the code. Its 23 fixes are in the text ab
 
 ## Slice 4 — Paste a bill, nicknames
 
-Status: landed (PR pending)
+Status: landed (PR #79)
 
 Branch `feat/ambag-import`, from `origin/main` after slice 3. Paths are under `src/` unless they start with `tests/`, `docs/`, `drizzle/` or `e2e/`. Short names: **builder** = `app/admin/ambag/new/bill-builder.tsx`, **member row** = `app/admin/members/member-row.tsx`. Examples here and in tests use made-up names.
 
